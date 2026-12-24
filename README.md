@@ -33,4 +33,4 @@ node build.mjs           # genera dist/ (página y panel) para revisarlo
 
 - `src/panel.js`: el panel.
 - `src/cargador.js`: el favorito. Si cambia, cada persona debe volver a arrastrarlo.
-- `src/instalar.html`: la página de instalación.
+- `src/instalar.html`: la página de instalación. También genera `submittals-favorito.html`, que se importa en Edge para que el favorito tenga ícono. En Chrome se importa sin él.

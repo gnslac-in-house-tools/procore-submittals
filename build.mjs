@@ -19,7 +19,21 @@ const html = leer('./src/instalar.html')
   .replaceAll('{{URL}}', () => url).replaceAll('{{FIJA}}', () => fija).replaceAll('{{VERSION}}', version)
   .replace(/\{\{recurso:([\w.-]+)\}\}/g, (_, f) => `data:${tipos[f.split('.').pop()]};base64,${readFileSync(de('./src/recursos/' + f)).toString('base64')}`);
 if (/\{\{\w+/.test(html)) throw new Error('Quedó un marcador sin reemplazar en la página');
+// Archivo de favoritos para importar: es la única forma de que un favorito con código tenga ícono.
+const icono = readFileSync(de('./src/recursos/icono.png')).toString('base64');
+const importable = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Favoritos</H3>
+    <DL><p>
+        <DT><A HREF="${url}" ICON="data:image/png;base64,${icono}">Submittals Procore</A>
+    </DL><p>
+</DL><p>
+`;
 mkdirSync(de('./dist/'), { recursive: true });
+writeFileSync(de('./dist/submittals-favorito.html'), importable);
 writeFileSync(de('./dist/index.html'), html);
 writeFileSync(de('./dist/panel.js'), compacto('./src/panel.js', version));
 console.log(`${version}: página ${Math.round(html.length / 1024)} KB; favorito ${(url.length / 1024).toFixed(1)} KB`);
