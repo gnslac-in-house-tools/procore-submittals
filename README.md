@@ -4,6 +4,23 @@ Un favorito de Edge o Chrome que descarga los Submittals pendientes de tu cuenta
 
 **Instalar:** https://gnslac-in-house-tools.github.io/procore-submittals/
 
+## Instalar
+
+1. Muestra la barra de favoritos con `Ctrl + Shift + B`.
+2. Arrastra el botón «Submittals Procore» de la página a la barra.
+3. Abre Procore, inicia sesión y haz clic en el favorito.
+
+### Con el logo, en Edge
+
+Al arrastrarlo sale un mundito gris: el navegador toma el ícono de un sitio y este favorito es código. Para que salga el logo:
+
+1. Descarga [submittals-favorito.html](https://gnslac-in-house-tools.github.io/procore-submittals/submittals-favorito.html) desde la página.
+2. En Edge, presiona `Ctrl + Shift + O`, abre el menú «…» y elige «Importar favoritos».
+3. Elige archivo HTML y selecciona el que descargaste.
+4. Si ya habías arrastrado el botón, borra el del mundito.
+
+Los dos funcionan igual y se actualizan solos. En Chrome el archivo se importa, pero sin logo.
+
 ## Qué hace
 
 - Lista los Submittals de «My Open Items», con filtro por proyecto y búsqueda.
