@@ -268,7 +268,7 @@
     *{box-sizing:border-box}[hidden]{display:none!important}
     .p{position:fixed;inset:0 0 0 auto;width:min(800px,100vw);z-index:2147483000;background:var(--canvas);color:var(--tinta);font:400 14px/1.45 Outfit,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:10px;padding:14px;box-shadow:-18px 0 50px rgba(0,0,0,.22)}
     header{display:flex;align-items:center;gap:10px;padding:0 4px}.marca{width:34px;height:34px;border-radius:11px;background:var(--panel);display:grid;place-items:center;box-shadow:0 0 0 1px var(--linea)}.marca svg{width:22px;height:22px}
-    h1{font-size:16px;font-weight:500;margin:0;flex:1}
+    h1{font-size:16px;font-weight:500;margin:0;flex:1}h1 small{font-size:13px;font-weight:400;color:var(--tinta2);margin-left:4px}
     button,select,input[type=search]{font:inherit;color:inherit;min-height:40px;border:1px solid var(--borde);border-radius:22px;background:var(--panel);padding:0 16px}
     button{cursor:pointer;white-space:nowrap}button:hover:not(:disabled){background:linear-gradient(var(--pasar),var(--pasar)),var(--panel)}button:active:not(:disabled){transform:scale(.97)}button:disabled{opacity:.42;cursor:default}
     :focus-visible{outline:2px solid var(--tinta);outline-offset:2px}
@@ -297,12 +297,12 @@
     @media(prefers-reduced-motion:reduce){*{transition:none!important}}
   </style>
   <div class="p" role="dialog" aria-label="Descarga de Submittals">
-    <header><span class="marca">${MARCA}</span><h1>Submittals</h1><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
+    <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
     <section class="luz"><div><div class="cifra"><span id="cifra">&ndash;</span><small id="unidad">pendientes</small></div><p class="datos" id="datos">Leyendo Procore</p></div>
       <div class="destino"><span id="ruta">Elige dónde guardar los archivos.</span><button id="carpeta">Elegir carpeta</button></div><div class="barra" id="barra" hidden><i></i></div></section>
     <div class="filtros"><select id="proy" aria-label="Proyecto"></select><input type="search" id="buscar" placeholder="Buscar número o título" aria-label="Buscar"></div>
     <div class="l"><table><thead><tr><th><input type="checkbox" id="todos" aria-label="Seleccionar todos"></th><th>Proyecto</th><th>Número</th><th>Título</th><th>Vence</th><th>Descarga</th></tr></thead><tbody id="filas"></tbody></table><div class="vacio" id="vacio" hidden>Ningún Submittal coincide con la búsqueda.</div></div>
-    <details><summary>Qué lee esta herramienta</summary><p>De tu computadora, solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p>Tampoco manda información a otro sitio: todo va de Procore a tu carpeta.</p></details>
+    <details><summary>Qué lee esta herramienta</summary><p>De tu computadora, solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p>Tampoco manda información a otro sitio: todo va de Procore a tu carpeta. De GitHub solo baja el código de este panel, para mantenerlo al día.</p></details>
     <footer><span class="s" id="estado" role="status">Cargando la lista...</span><button id="reporte" disabled>Guardar reporte</button><button id="parar" hidden>Detener</button><button class="m" id="bajar" disabled>Descargar</button></footer>
   </div>`;
   function $(id) { return sh.getElementById(id); }

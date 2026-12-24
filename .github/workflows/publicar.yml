@@ -1,0 +1,46 @@
+# Cada push a main: pruebas, publicación del sitio y versión nueva. Si una prueba falla, no se publica nada.
+name: Publicar
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'test/**', 'build.mjs', '.github/workflows/publicar.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: publicar
+  cancel-in-progress: false
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.sitio.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Siguiente versión
+        run: |
+          actual=$(git tag --points-at HEAD -l 'v*' --sort=-v:refname | head -1)
+          previa=$(git tag -l 'v*' --sort=-v:refname | head -1)
+          previa=${previa:-v1.0}
+          echo "PREVIA=$previa" >> "$GITHUB_ENV"
+          echo "VERSION=${actual:-${previa%.*}.$(( ${previa##*.} + 1 ))}" >> "$GITHUB_ENV"
+      - run: node --test test/*.cjs
+      - run: node build.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: sitio
+        uses: actions/deploy-pages@v5
+      - name: Registrar la versión
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$VERSION" >/dev/null 2>&1; then exit 0; fi
+          git log --format='- %s' "$PREVIA..HEAD" > "$RUNNER_TEMP/notas.md"
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notas.md"
