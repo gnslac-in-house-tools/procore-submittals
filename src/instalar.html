@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="description" content="Descarga los Submittals pendientes de Procore y los ordena por proyecto y número."><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f47230' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 17.7V7.5a2 2 0 0 1 2-2h3.9l2.1 2.2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.6v5.6m-2.5-2.4 2.5 2.4 2.5-2.4'/%3E%3C/svg%3E"><meta name="color-scheme" content="light dark"><title>Submittals de Procore: instalar</title>
+<style>
+@font-face{font-family:Outfit;src:url({{recurso:outfit.woff2}}) format('woff2');font-weight:100 900}
+@font-face{font-family:'Inter Tight';src:url({{recurso:inter-tight-300.woff2}}) format('woff2');font-weight:300}
+:root{color-scheme:light dark;--canvas:light-dark(#eceeed,#0d0f0e);--panel:light-dark(#fff,#1b1c1d);--tinta:light-dark(#141716,#f2f3f2);--tinta2:light-dark(#565c5a,#b0b4b3);--sobre:light-dark(#fff,#101211);--linea:light-dark(rgba(16,20,18,.12),rgba(255,255,255,.1));--borde:light-dark(rgba(16,20,18,.5),rgba(255,255,255,.42));--ojo:light-dark(#a04a08,#f39a4a);--r:26px}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--canvas);color:var(--tinta);font:350 15px/1.45 Outfit,"Segoe UI",system-ui,sans-serif}
+.w{max-width:1120px;margin:0 auto;padding:14px clamp(14px,3vw,32px) 32px}
+header{display:flex;align-items:center;gap:10px;padding:0 4px 12px}.marca{width:34px;height:34px;border-radius:11px;background:var(--panel);display:grid;place-items:center;box-shadow:0 0 0 1px var(--linea)}.marca svg{width:22px;height:22px}
+header b{font-weight:450;font-size:16px;flex:1}header img{height:17px;width:auto;display:block}
+h1,h2{font-family:'Inter Tight','Segoe UI',sans-serif;font-weight:300;letter-spacing:-.025em;margin:0}h1{font-size:clamp(2.5rem,1.4rem + 3.4vw,4rem);line-height:.98;letter-spacing:-.04em;text-wrap:balance}h2{font-size:1.625rem;line-height:1.15}h3{font-size:15px;font-weight:500;margin:0}
+.t,.hero{background:var(--panel);border-radius:var(--r)}
+.hero{overflow:hidden;background:radial-gradient(80% 130% at 100% 0%,light-dark(#ffcfa8,rgba(244,114,48,.45)),light-dark(#ffe6d3,rgba(244,114,48,.14)) 44%,transparent 80%),var(--panel)}
+.arriba{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:center;gap:32px;padding:28px 28px 24px 36px}
+.txt{display:grid;justify-items:start;gap:16px}.txt p{margin:0;color:var(--tinta2);max-width:42ch;font-size:16px}
+.accion{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}.accion span{color:var(--tinta2)}
+.vista{margin:0}.vista img{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 0 0 1px var(--linea),0 14px 34px rgba(0,0,0,.16)}.vista figcaption{font-size:12px;color:var(--tinta2);text-align:right;margin-top:6px}
+.f{display:inline-flex;align-items:center;gap:10px;min-height:52px;padding:0 24px 0 18px;border-radius:26px;background:var(--tinta);color:var(--sobre);text-decoration:none;font-weight:450;font-size:17px;cursor:grab}.f:active{cursor:grabbing}.f svg{width:24px;height:24px}
+:focus-visible{outline:2px solid var(--tinta);outline-offset:3px}
+.pasos{list-style:none;margin:0 36px;padding:16px 0 20px;border-top:1px solid var(--linea);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 24px;counter-reset:p}
+.pasos li{counter-increment:p;display:grid;grid-template-columns:auto 1fr;gap:0 12px;align-content:start}.pasos li::before{content:counter(p);grid-row:1/3;font:300 2.25rem/1 'Inter Tight','Segoe UI',sans-serif}.pasos b{font-weight:500}.pasos span{color:var(--tinta2);font-size:14px}
+kbd{font:inherit;font-size:13px;white-space:nowrap}
+.abajo{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.t{padding:22px 26px 12px}.lista{list-style:none;margin:10px 0 0;padding:0}.lista li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 18px;padding:11px 0;border-top:1px solid var(--linea)}.lista p{margin:0;color:var(--tinta2);font-size:14px;grid-column:1}
+.falta{grid-column:2;grid-row:1/3;color:var(--ojo);background:light-dark(#fbeee2,rgba(243,154,74,.15));border-radius:14px;padding:3px 11px;font-size:13px;max-width:240px;text-align:center}
+.q{margin:10px 0 0;padding:0;list-style:none}.q li{padding:11px 0;border-top:1px solid var(--linea)}.q b{font-weight:500}
+.lee{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:12px 28px;margin:22px 0 0;padding:0 10px}.lee h2{font:500 15px/1.45 Outfit,"Segoe UI",sans-serif;letter-spacing:0}.lee p{margin:0;font-size:13.5px;color:var(--tinta2)}.lee b{font-weight:500;color:var(--tinta);display:block}
+.alt{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;color:var(--tinta2);font-size:14px}button{font:inherit;color:var(--tinta);min-height:32px;padding:0;border:0;background:none;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media(max-width:900px){.arriba{grid-template-columns:1fr;padding:26px 24px 20px}.pasos{grid-template-columns:1fr 1fr;margin:0 24px}.abajo{grid-template-columns:1fr}.lee{grid-template-columns:1fr}}
+@media(max-width:520px){.pasos{grid-template-columns:1fr}.lista li{grid-template-columns:1fr;justify-items:start}.falta{grid-column:1;grid-row:auto;margin-top:4px;max-width:none}}
+</style></head>
+<body><div class="w">
+<header><span class="marca"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="currentColor" d="M3.5 17.7V7.5a2 2 0 0 1 2-2h3.9l2.1 2.2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path stroke="#f47230" d="M12 10.6v5.6m-2.5-2.4 2.5 2.4 2.5-2.4"/></svg></span><b>Submittals</b><picture><source srcset="{{recurso:gensler-blanco.png}}" media="(prefers-color-scheme:dark)"><img src="{{recurso:gensler-negro.png}}" alt="Gensler"></picture></header>
+<main>
+<div class="hero"><div class="arriba"><div class="txt"><h1>De Procore a tu carpeta</h1><p>Descarga los Submittals pendientes y los ordena por proyecto y número. No instala nada.</p>
+<div class="accion"><a class="f" href="{{URL}}" onclick="event.preventDefault()"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path stroke="currentColor" d="M3.5 17.7V7.5a2 2 0 0 1 2-2h3.9l2.1 2.2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path stroke="#f47230" d="M12 10.6v5.6m-2.5-2.4 2.5 2.4 2.5-2.4"/></svg>Submittals Procore</a><span>Arrástralo a tu barra de favoritos</span></div>
+<div class="alt"><span id="r" role="status">¿No puedes arrastrarlo? Crea un favorito y pega el código como URL.</span><button id="c">Copiar código</button></div></div>
+<figure class="vista"><picture><source srcset="{{recurso:panel-oscuro.webp}}" media="(prefers-color-scheme:dark)"><img src="{{recurso:panel-claro.webp}}" alt="Panel de Submittals con datos de ejemplo: lista de pendientes, fechas y avance de descarga"></picture><figcaption>Datos de ejemplo</figcaption></figure></div>
+<ol class="pasos"><li><b>Muestra la barra</b><span><kbd>Ctrl + Shift + B</kbd></span></li><li><b>Arrastra el botón</b><span>A la barra de favoritos</span></li><li><b>Abre Procore</b><span>Inicia sesión y haz clic en el favorito</span></li><li><b>Descarga</b><span>Elige carpeta y marca los Submittals</span></li></ol></div>
+<div class="abajo"><section class="t"><h2>Próximos pasos</h2><ul class="lista">
+<li><h3>Conectar el Excel de seguimiento</h3><p>Mostrar solo los que no tienen comentario ni carpeta.</p><span class="falta">Falta la ruta del archivo</span></li>
+<li><h3>Guardar en la ruta de cada proyecto</h3><p>Llevar cada carpeta al acceso «sub» de su edificio.</p><span class="falta">Faltan rutas y acceso al servidor</span></li>
+<li><h3>Resolver la portada</h3><p>El Cover Sheet oficial solo llega por correo; hoy va un resumen.</p><span class="falta">Falta decidir si basta</span></li>
+<li><h3>Agregar los RFI</h3><p>Van en otra carpeta y necesitan su propia revisión.</p></li></ul></section>
+<section class="t"><h2>Por decidir</h2><ul class="q"><li>¿El nombre de carpeta, por ejemplo <b>054000-1.2</b>, es el que usan hoy?</li><li>¿Se bajan <b>todos los adjuntos</b> o solo el del contratista, sin los de otros revisores?</li><li>¿Quién anota <b>«attachment downloaded»</b> en el Excel: la herramienta o ustedes?</li></ul></section></div>
+<section class="lee"><h2>Qué lee</h2><p><b>De Procore</b>Los Submittals pendientes de tu cuenta, con tu sesión. No guarda contraseñas y no responde ni modifica Submittals.</p><p><b>De tu computadora</b>Solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p><b>Hacia otros sitios</b>No manda información a otro sitio: todo va de Procore a tu carpeta.</p></section>
+</main></div>
+<script>document.getElementById('c').onclick=async()=>{const t=document.querySelector('a.f').getAttribute('href');const r=document.getElementById('r');try{await navigator.clipboard.writeText(t);r.textContent='Código copiado. Pégalo en el campo URL de un favorito nuevo.'}catch(e){const x=document.createElement('textarea');x.value=t;document.body.append(x);x.select();r.textContent=document.execCommand('copy')?'Código copiado. Pégalo en el campo URL de un favorito nuevo.':'No se pudo copiar.';x.remove()}}</script>
+</body></html>
