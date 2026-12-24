@@ -380,7 +380,7 @@
       else { bien++; sel[it.id] = false; marcar(it, r.total ? (r.nuevos ? 'Listo: ' + r.nuevos + (r.nuevos === 1 ? ' archivo' : ' archivos') : 'Ya estaba completo') : 'Sin adjuntos', 'ok'); }
       reporte.push([new Date().toLocaleString(), it.codigo, it.numero, it.titulo, it.vence, err ? 'Con error' : 'Listo', r ? r.nuevos : 0, r ? r.saltados : 0, err]);
     }
-    cabecera(hechos, cola.length);
+    cabecera(hechos, cola.length); $('datos').textContent = 'Ya puedes cerrar esta pestaña.';
     corriendo = false; pintar();
     $('estado').textContent = (parar ? 'Detenido. ' : 'Terminado. ') + bien + (bien === 1 ? ' listo' : ' listos') + (mal ? ', ' + mal + ' con error' : '') + (hechos < cola.length ? ', ' + (cola.length - hechos) + ' sin procesar' : '') + '.';
   }
