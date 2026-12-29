@@ -24,6 +24,7 @@ Los dos funcionan igual y se actualizan solos. En Chrome el archivo se importa, 
 ## Qué hace
 
 - Lista los Submittals de «My Open Items», con filtro por proyecto y búsqueda por proyecto, número o título.
+- «Turno de» cambia de tus pendientes a los de una o varias personas de tu empresa, o a los de toda la empresa. Solo incluye los proyectos que ve la cuenta conectada.
 - Si el Submittal abierto en la página no está en tu lista, lo agrega, dice de quién es el turno y permite descargarlo.
 - Descarga todos los adjuntos y crea un resumen en PDF. No es el Cover Sheet oficial.
 - No vuelve a bajar lo que ya está en la carpeta y guarda un reporte en CSV.

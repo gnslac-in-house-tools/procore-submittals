@@ -29,10 +29,32 @@
       abierto: true, turno: (s.ball_in_court || []).map(function (b) { return b.name; })
     };
   }
+  /* Submittal que espera a alguna de las personas elegidas. La fecha es la de su paso actual. */
+  function pendienteDe(s, proyecto, elegidas, gente) {
+    var mias = function (id) { return elegidas.indexOf('*') >= 0 || elegidas.indexOf(id) >= 0; }, paso = null;
+    (s.approvers || []).forEach(function (a) {
+      if (!a.user || !mias(a.user.id) || a.returned_date || !a.sent_date || !a.due_date) return;
+      if (!paso || a.workflow_group_number > paso.workflow_group_number) paso = a;
+    });
+    var i = submittalAbierto({ proyecto: String(proyecto.id), id: String(s.id) }, paso ? Object.assign({}, s, { due_date: paso.due_date }) : s, proyecto.name.replace(/\s+/g, ' ').trim());
+    var turno = (s.ball_in_court || []).filter(function (b) { return gente.some(function (g) { return g.id === b.id; }); });
+    i.abierto = false;
+    i.turno = turno.filter(function (b) { return mias(b.id); }).concat(turno.filter(function (b) { return !mias(b.id); })).map(function (b) { return b.name; });
+    return i;
+  }
+  function juntar(lista) {
+    var vistos = {}, orden = function (i) { var m = i.vence.split('/'); return m.length === 3 ? m[2] + m[0] + m[1] : '~'; };
+    return lista.filter(function (i) { return !vistos[i.id] && (vistos[i.id] = 1); }).sort(function (a, b) { return orden(a) < orden(b) ? -1 : orden(a) > orden(b) ? 1 : 0; });
+  }
+  function nombreSeleccion(ids, yo, gente, empresa) {
+    if (!ids.length || ids.length === 1 && ids[0] === yo) return 'Yo';
+    if (ids.indexOf('*') >= 0) return 'Todo ' + empresa;
+    if (ids.length > 1) return ids.length + ' personas';
+    return gente.filter(function (g) { return g.id === ids[0]; }).map(function (g) { return g.name; })[0] || '';
+  }
+  function nombres2(turno) { return turno.slice(0, 2).join(', ') + (turno.length > 2 ? ' y ' + (turno.length - 2) + ' más' : ''); }
   function textoTurno(turno) {
-    if (!turno.length) return 'Fuera de tus pendientes. Nadie tiene el turno.';
-    var mas = turno.length - 2;
-    return 'Fuera de tus pendientes. Turno de: ' + turno.slice(0, 2).join(', ') + (mas > 0 ? ' y ' + mas + ' más' : '');
+    return 'Fuera de esta lista. ' + (turno.length ? 'Turno de: ' + nombres2(turno) : 'Nadie tiene el turno.');
   }
   function nombreSeguro(nombre, max) {
     max = max || 120;
@@ -175,7 +197,7 @@
     return b;
   }
 
-  var puras = { codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, partirLineas: partirLineas, crearPDF: crearPDF, bloquesPortada: bloquesPortada };
+  var puras = { codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, pendienteDe: pendienteDe, juntar: juntar, nombreSeleccion: nombreSeleccion, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, partirLineas: partirLineas, crearPDF: crearPDF, bloquesPortada: bloquesPortada };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puras; return; }
 
   /* ---------- Procore (solo GET) ---------- */
@@ -283,7 +305,7 @@
       --canvas:light-dark(#eceeed,#0d0f0e);--panel:light-dark(#fff,#1b1c1d);--hundido:light-dark(#f6f7f6,#141616);
       --tinta:light-dark(#141716,#f2f3f2);--tinta2:light-dark(#565c5a,#b0b4b3);--sobre:light-dark(#fff,#101211);
       --linea:light-dark(rgba(16,20,18,.1),rgba(255,255,255,.09));--borde:light-dark(rgba(16,20,18,.5),rgba(255,255,255,.42));--pasar:light-dark(rgba(16,20,18,.05),rgba(255,255,255,.06));
-      --bien:light-dark(#1e7b34,#62ce6e);--bien2:light-dark(#e6f3e9,rgba(98,206,110,.14));--mal:light-dark(#b3261e,#ff7a73);--mal2:light-dark(#fbe9e7,rgba(216,39,31,.18));--ojo:light-dark(#a04a08,#f39a4a)}
+      --bien:light-dark(#1e7b34,#62ce6e);--bien2:light-dark(#e6f3e9,rgba(98,206,110,.14));--mal:light-dark(#b3261e,#ff7a73);--mal2:light-dark(#fbe9e7,rgba(216,39,31,.18));--ojo:light-dark(#a04a08,#f39a4a);--hueso:light-dark(#e6e9e7,#292b2c);--brillo:light-dark(#f7f8f7,#414445)}
     *{box-sizing:border-box}[hidden]{display:none!important}
     .p{position:fixed;inset:0 0 0 auto;width:min(800px,100vw);z-index:2147483000;background:var(--canvas);color:var(--tinta);font:400 14px/1.45 Outfit,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:10px;padding:14px;box-shadow:-18px 0 50px rgba(0,0,0,.22)}
     header{display:flex;align-items:center;gap:10px;padding:0 4px}.marca{width:34px;height:34px;border-radius:11px;background:var(--panel);display:grid;place-items:center;box-shadow:0 0 0 1px var(--linea)}.marca svg{width:22px;height:22px}
@@ -312,26 +334,118 @@
     .vacio{padding:28px 20px;color:var(--tinta2)}
     details{color:var(--tinta2);padding:0 6px}summary{cursor:pointer;width:max-content;color:var(--tinta)}details p{margin:6px 0 0;max-width:72ch}
     footer{display:flex;gap:8px;align-items:center;padding:0 0 0 6px}.s{flex:1;min-width:0}.s.mal{color:var(--mal)}
-    @media(max-width:620px){.destino{justify-items:start;text-align:left}footer{flex-wrap:wrap}.s{flex-basis:100%}}
-    @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+    .gensler{width:78px;height:18px;margin-right:4px;background:var(--tinta);mask:url({{recurso:gensler-negro.png}}) center/contain no-repeat}
+    .quien{position:relative}#quien{max-width:230px;display:flex;align-items:center;gap:8px}#quien span{overflow:hidden;text-overflow:ellipsis}#quien::after{content:"";flex:none;width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+    .menu{position:absolute;z-index:5;top:46px;left:0;width:300px;padding:10px;display:grid;gap:8px;background:var(--panel);border-radius:22px;box-shadow:0 0 0 1px var(--linea),0 18px 44px rgba(0,0,0,.3)}.menu input[type=search]{width:100%}
+    .gente{max-height:min(320px,45vh);overflow:auto}.gente label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;cursor:pointer}.gente label:hover{background:var(--pasar)}.gente label.corte{border-bottom:1px solid var(--linea);border-radius:12px 12px 0 0;margin-bottom:4px}.gente p{margin:0;padding:8px 10px;color:var(--tinta2)}.gente input{margin:0;flex:none}
+    .pie{display:flex;justify-content:space-between;gap:8px}
+    .hueso{display:block;height:12px;border-radius:6px;background:linear-gradient(100deg,var(--hueso) 35%,var(--brillo) 50%,var(--hueso) 65%) 100% 0/300% 100%;animation:brillo 1.5s linear infinite}.cifra .hueso{width:72px;height:50px;margin:3px 0 4px;border-radius:14px}.datos .hueso{width:170px;margin:4px 0}tr.carga:hover{background:none}tr.carga td{padding-top:17px;padding-bottom:17px}
+    @keyframes brillo{to{background-position:0 0}}
+    @media(max-width:620px){.filtros{flex-wrap:wrap}.destino{justify-items:start;text-align:left}footer{flex-wrap:wrap}.s{flex-basis:100%}}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
   </style>
   <div class="p" role="dialog" aria-label="Descarga de Submittals">
-    <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
+    <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><span class="gensler" role="img" aria-label="Gensler"></span><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
     <section class="luz"><div><div class="cifra"><span id="cifra">&ndash;</span><small id="unidad">pendientes</small></div><p class="datos" id="datos">Leyendo Procore</p></div>
       <div class="destino"><span id="ruta">Elige dónde guardar los archivos.</span><button id="carpeta">Elegir carpeta</button></div><div class="barra" id="barra" hidden><i></i></div></section>
-    <div class="filtros"><select id="proy" aria-label="Proyecto"></select><input type="search" id="buscar" placeholder="Buscar proyecto, número o título" aria-label="Buscar"></div>
+    <div class="filtros"><div class="quien"><button id="quien" aria-haspopup="dialog" aria-expanded="false" disabled><span id="quientxt">Turno de: Yo</span></button><div class="menu" id="menu" role="dialog" aria-label="Elegir de quién es el turno" hidden><input type="search" id="buscaquien" placeholder="Buscar persona" aria-label="Buscar persona"><div class="gente" id="gente"></div><div class="pie"><button id="soloyo">Solo yo</button><button class="m" id="ver">Ver pendientes</button></div></div></div><select id="proy" aria-label="Proyecto"></select><input type="search" id="buscar" placeholder="Buscar proyecto, número o título" aria-label="Buscar"></div>
     <div class="l"><table><thead><tr><th><input type="checkbox" id="todos" aria-label="Seleccionar todos"></th><th>Proyecto</th><th>Número</th><th>Título</th><th>Vence</th><th>Descarga</th></tr></thead><tbody id="filas"></tbody></table><div class="vacio" id="vacio" hidden>Ningún Submittal coincide con la búsqueda.</div></div>
-    <details><summary>Qué lee esta herramienta</summary><p>De tu computadora, solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p>Tampoco manda información a otro sitio: todo va de Procore a tu carpeta. De GitHub solo baja el código de este panel, para mantenerlo al día.</p></details>
+    <details><summary>Qué lee esta herramienta</summary><p>De Procore, tus pendientes y el Submittal abierto. Para filtrar por persona, también los nombres de la gente de tu empresa y sus pendientes en los proyectos que tú ves. Nunca responde ni modifica nada.</p><p>De tu computadora, solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p>Tampoco manda información a otro sitio: todo va de Procore a tu carpeta. De GitHub solo baja el código de este panel, para mantenerlo al día.</p></details>
     <footer><span class="s" id="estado" role="status">Cargando la lista...</span><button id="reporte" disabled>Guardar reporte</button><button id="parar" hidden>Detener</button><button class="m" id="bajar" disabled>Descargar</button></footer>
   </div>`;
   function $(id) { return sh.getElementById(id); }
   var items = [], sel = {}, avance = {}, reporte = [], corriendo = false, parar = false;
+  var cargando = true, yo = null, empresa = '', gente = [], elegidas = [], borrador = [], mios = [], avisoGente = '';
 
   function visibles() {
     var p = $('proy').value, t = $('buscar').value.trim();
     return items.filter(function (i) { return (!p || i.codigo === p) && coincide(i, t); });
   }
   function mio(i) { return !i.abierto; }
+  function soloYo() { return !elegidas.length || elegidas.length === 1 && elegidas[0] === yo; }
+  function hueso(donde, ancho) { var h = document.createElement('i'); h.className = 'hueso'; if (ancho) h.style.width = ancho; donde.textContent = ''; donde.appendChild(h); }
+  function esqueleto() {
+    var tb = $('filas'), anchos = ['17px', '52px', '74px', '', '58px', '76px'];
+    tb.textContent = '';
+    for (var n = 0; n < 9; n++) {
+      var tr = tb.insertRow(); tr.className = 'carga'; tr.setAttribute('aria-hidden', 'true');
+      anchos.forEach(function (w) { hueso(tr.insertCell(), w || [230, 170, 250, 200][n % 4] + 'px'); });
+    }
+    $('vacio').hidden = true; hueso($('cifra')); $('unidad').textContent = ''; hueso($('datos'));
+  }
+  async function paginas(url) {
+    for (var p = 1, todo = [], l; p < 40; p++) { l = await leerJSON(url + '&page=' + p); todo = todo.concat(l); if (l.length < 100) break; }
+    return todo;
+  }
+  async function leerGente() {
+    try {
+      yo = (await leerJSON('/rest/v1.0/me')).id;
+      var u = await leerJSON('/rest/v1.0/companies/' + EMPRESA + '/users/' + yo);
+      if (!u.vendor) throw new Error('tu cuenta no tiene empresa en Procore');
+      empresa = u.vendor.name;
+      gente = (await paginas('/rest/v1.0/companies/' + EMPRESA + '/users?per_page=100&filters[vendor_id]=' + u.vendor.id)).filter(function (g) { return g.is_active; })
+        .map(function (g) { return { id: g.id, name: g.name.replace(/\s+/g, ' ').trim() }; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+    } catch (e) { avisoGente = 'No se pudo leer la lista de personas: ' + e.message; }
+    if (!$('menu').hidden) pintarGente();
+  }
+  function pintarGente() {
+    var q = $('buscaquien').value.trim(), c = $('gente'), todos = borrador.indexOf('*') >= 0;
+    c.textContent = '';
+    function fila(id, texto, corte) {
+      if (!coincide({ titulo: texto }, q)) return;
+      var la = document.createElement('label'), ch = document.createElement('input'), t = document.createElement('span');
+      ch.type = 'checkbox'; ch.checked = borrador.indexOf(id) >= 0 || todos; ch.disabled = todos && id !== '*'; t.textContent = texto;
+      ch.onchange = function () { borrador = borrador.filter(function (x) { return x !== id; }); if (ch.checked) borrador.push(id); if (id === '*') { pintarGente(); c.querySelector('input').focus(); } else contar(); };
+      if (corte) la.className = 'corte';
+      la.append(ch, t); c.appendChild(la);
+    }
+    if (gente.length) {
+      fila('*', 'Todo ' + empresa + ' (' + gente.length + ')');
+      fila(yo, 'Yo', true);
+      gente.forEach(function (g) { if (g.id !== yo) fila(g.id, g.name); });
+    }
+    if (!c.children.length) c.appendChild(document.createElement('p')).textContent = gente.length ? 'Nadie coincide con la búsqueda.' : avisoGente || 'Leyendo la lista de personas...';
+    $('soloyo').disabled = !gente.length; contar();
+  }
+  function contar() {
+    $('ver').disabled = !borrador.length;
+    $('ver').textContent = 'Ver pendientes' + (borrador.length > 1 && borrador.indexOf('*') < 0 ? ' (' + borrador.length + ')' : '');
+  }
+  function menu(on) {
+    $('menu').hidden = !on; $('quien').setAttribute('aria-expanded', on);
+    if (on) { borrador = soloYo() ? [] : elegidas.slice(); $('buscaquien').value = ''; pintarGente(); $('buscaquien').focus(); }
+  }
+  function poner(l, texto) {
+    items = l; sel = {}; cargando = false; vista = null;
+    $('proy').value = ''; $('buscar').value = '';
+    proyectos(); pintar(); cabecera();
+    $('estado').className = 's'; $('estado').textContent = texto;
+    leerAbierto();
+  }
+  /* Busca en todos los proyectos de la cuenta lo que espera a las personas elegidas, de 6 en 6 */
+  async function buscarDe(ids) {
+    elegidas = ids.indexOf('*') >= 0 ? ['*'] : ids;
+    menu(false); $('quien').focus();
+    var etiqueta = nombreSeleccion(elegidas, yo, gente, empresa);
+    $('quientxt').textContent = 'Turno de: ' + etiqueta;
+    if (soloYo()) { poner(mios.slice(), 'Marca los que quieras descargar.'); return; }
+    cargando = true; items = []; sel = {}; pintar();
+    $('estado').className = 's'; $('estado').textContent = 'Buscando en tus proyectos...';
+    try {
+      var pr = await paginas('/rest/v1.0/projects?company_id=' + EMPRESA + '&per_page=100'), cola = pr.slice(), hechos = 0, fallas = [], l = [];
+      var filtro = (elegidas[0] === '*' ? gente.map(function (g) { return g.id; }) : elegidas).map(function (id) { return '&filters[ball_in_court_id][]=' + id; }).join('');
+      await Promise.all([1, 2, 3, 4, 5, 6].map(async function () {
+        while (cola.length) {
+          var p = cola.shift();
+          try { (await paginas('/rest/v1.1/projects/' + p.id + '/submittals?per_page=100' + filtro)).forEach(function (s) { l.push(pendienteDe(s, p, elegidas, gente)); }); } catch (e) { fallas.push(e.message); }
+          $('estado').textContent = 'Buscando en tus proyectos: ' + (++hechos) + ' de ' + pr.length;
+        }
+      }));
+      if (pr.length && fallas.length === pr.length) throw new Error(fallas[0]);
+      poner(juntar(l), 'Se buscó en los ' + pr.length + ' proyectos que ve tu cuenta.' + (fallas.length ? ' No se pudieron leer ' + fallas.length + '.' : ''));
+      if (fallas.length) $('estado').className = 's mal';
+    } catch (e) { poner([], 'No se pudo buscar: ' + e.message); $('estado').className = 's mal'; }
+  }
   function proyectos() {
     var c = {}, antes = $('proy').value;
     items.forEach(function (i) { c[i.codigo] = (c[i.codigo] || 0) + 1; });
@@ -343,14 +457,14 @@
   /* Procore cambia de página sin recargar: se revisa la dirección cada segundo */
   var vista = null;
   async function leerAbierto() {
-    if (corriendo || vista === location.pathname) return;
+    if (corriendo || cargando || vista === location.pathname) return;
     var ruta = vista = location.pathname, ids = idsDeRuta(ruta), nuevo = null, error = '';
     if (ids && !items.some(function (i) { return i.id === ids.id; })) {
       try {
         var d = await Promise.all([leerJSON('/rest/v1.1/projects/' + ids.proyecto + '/submittals/' + ids.id), leerJSON('/rest/v1.0/projects/' + ids.proyecto + '?company_id=' + EMPRESA)]);
         nuevo = submittalAbierto(ids, d[0], d[1].name);
       } catch (e) { error = e.message; }
-      if (corriendo) { vista = null; return; }
+      if (corriendo || cargando) { vista = null; return; }
       if (ruta !== location.pathname) return;
     }
     items = items.filter(function (i) { return mio(i) || sel[i.id] || avance[i.id] || ids && i.id === ids.id; });
@@ -360,9 +474,11 @@
   }
   function celda(tr, texto, clase) { var td = tr.insertCell(); td.textContent = texto; if (clase) td.className = clase; return td; }
   function pintar() {
+    if (cargando) { esqueleto(); botones(); return; }
     var v = visibles(), tb = $('filas');
     tb.textContent = '';
-    $('vacio').hidden = !items.length || v.length > 0;
+    $('vacio').hidden = v.length > 0 || !items.length && soloYo();
+    $('vacio').textContent = items.length ? 'Ningún Submittal coincide con la búsqueda.' : 'No hay pendientes en los proyectos que ve tu cuenta. Puede haber en proyectos a los que no tienes acceso.';
     v.forEach(function (i) {
       var tr = tb.insertRow(), ch = document.createElement('input');
       ch.type = 'checkbox'; ch.checked = !!sel[i.id]; ch.disabled = corriendo;
@@ -370,7 +486,7 @@
       ch.onchange = function () { sel[i.id] = ch.checked; botones(); };
       tr.insertCell().appendChild(ch);
       celda(tr, i.codigo, 'n'); celda(tr, i.numero, 'n'); var ti = celda(tr, i.titulo);
-      if (i.abierto) { var q = ti.appendChild(document.createElement('small')); q.className = 'fuera'; q.textContent = textoTurno(i.turno); q.title = i.turno.join(', '); }
+      if (i.abierto || !soloYo()) { var q = ti.appendChild(document.createElement('small')); q.className = 'fuera'; q.textContent = i.abierto ? textoTurno(i.turno) : 'Turno de: ' + nombres2(i.turno); q.title = i.turno.join(', '); }
       var fv = celda(tr, i.vence, 'n g');
       if (diasPara(i.vence, new Date()) < 0) { fv.className = 'n tarde'; fv.appendChild(document.createElement('small')).textContent = 'Vencido'; }
       var a = avance[i.id] || { t: 'Pendiente', c: 't' };
@@ -384,7 +500,7 @@
     $('bajar').textContent = n ? 'Descargar ' + n : 'Descargar';
     $('bajar').disabled = corriendo || !n;
     $('bajar').hidden = corriendo; $('parar').hidden = !corriendo;
-    $('carpeta').disabled = $('todos').disabled = corriendo;
+    $('carpeta').disabled = corriendo; $('todos').disabled = $('quien').disabled = corriendo || cargando;
     $('reporte').disabled = corriendo || !reporte.length;
     $('todos').checked = v.length > 0 && v.every(function (i) { return sel[i.id]; });
   }
@@ -394,7 +510,7 @@
     $('barra').hidden = !n;
     if (n) { $('cifra').textContent = k; $('unidad').textContent = 'de ' + n + (n === 1 ? ' listo' : ' listos'); $('datos').textContent = 'No cierres esta pestaña mientras descarga.'; $('barra').firstChild.style.transform = 'scaleX(' + k / n + ')'; return; }
     var r = contarFechas(items.filter(mio), new Date()), total = items.filter(mio).length;
-    $('cifra').textContent = total; $('unidad').textContent = total === 1 ? 'pendiente' : 'pendientes';
+    $('cifra').textContent = total; $('unidad').textContent = (total === 1 ? 'pendiente' : 'pendientes') + (soloYo() ? '' : ' de ' + (elegidas[0] === '*' ? empresa : nombreSeleccion(elegidas, yo, gente, empresa)));
     $('datos').innerHTML = '<b>' + r.vencidos + '</b> ' + (r.vencidos === 1 ? 'vencido' : 'vencidos') + ' &middot; <b>' + r.semana + '</b> ' + (r.semana === 1 ? 'vence' : 'vencen') + ' en 7 días';
   }
   async function elegir() {
@@ -439,6 +555,12 @@
       $('estado').textContent = 'Reporte guardado: ' + nombre;
     } catch (e) { $('estado').textContent = 'No se pudo guardar el reporte: ' + e.message; }
   }
+  $('quien').onclick = function () { menu($('menu').hidden); };
+  $('buscaquien').oninput = pintarGente;
+  $('soloyo').onclick = function () { buscarDe([yo]); };
+  $('ver').onclick = function () { buscarDe(borrador.slice()); };
+  $('menu').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); menu(false); $('quien').focus(); } };
+  sh.addEventListener('click', function (e) { if (!$('menu').hidden && !e.composedPath().some(function (n) { return n.className === 'quien'; })) menu(false); });
   $('cerrar').onclick = function () { host.style.display = 'none'; };
   $('carpeta').onclick = elegir;
   $('bajar').onclick = descargar;
@@ -448,10 +570,10 @@
   $('todos').onchange = function () { var on = $('todos').checked; visibles().filter(mio).forEach(function (i) { sel[i.id] = on; }); pintar(); };
   window.addEventListener('beforeunload', function (e) { if (corriendo) { e.preventDefault(); e.returnValue = ''; } });
 
+  proyectos(); pintar(); leerGente();
   listar().then(function (l) {
-    items = l;
-    proyectos(); pintar(); cabecera();
-    $('estado').textContent = l.length ? 'Marca los que quieras descargar.' : 'No tienes Submittals pendientes.';
-    leerAbierto(); setInterval(leerAbierto, 1000);
-  }).catch(function (e) { $('estado').textContent = e.message; $('estado').className = 's mal'; $('datos').textContent = 'No se pudo leer la lista.'; });
+    mios = l;
+    poner(l.slice(), l.length ? 'Marca los que quieras descargar.' : 'No tienes Submittals pendientes.');
+    setInterval(leerAbierto, 1000);
+  }).catch(function (e) { cargando = false; pintar(); $('cifra').textContent = '\u2013'; $('estado').textContent = e.message; $('estado').className = 's mal'; $('datos').textContent = 'No se pudo leer la lista.'; });
 })(this);

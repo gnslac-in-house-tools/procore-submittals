@@ -69,7 +69,31 @@ t('arma el Submittal abierto con el mismo formato de la lista y dice de quién e
   a.equal(v.numero, '7.0'); a.equal(v.vence, ''); a.deepEqual(v.turno, []);
 });
 t('texto del turno', () => {
-  a.equal(p.textoTurno([]), 'Fuera de tus pendientes. Nadie tiene el turno.');
-  a.equal(p.textoTurno(['Ana', 'Luis']), 'Fuera de tus pendientes. Turno de: Ana, Luis');
-  a.equal(p.textoTurno(['Ana', 'Luis', 'Eva', 'Leo']), 'Fuera de tus pendientes. Turno de: Ana, Luis y 2 más');
+  a.equal(p.textoTurno([]), 'Fuera de esta lista. Nadie tiene el turno.');
+  a.equal(p.textoTurno(['Ana', 'Luis']), 'Fuera de esta lista. Turno de: Ana, Luis');
+  a.equal(p.textoTurno(['Ana', 'Luis', 'Eva', 'Leo']), 'Fuera de esta lista. Turno de: Ana, Luis y 2 más');
+});
+t('pendiente de otra persona: usa la fecha de su paso actual y solo muestra turnos de la empresa', () => {
+  const gente = [{ id: 1, name: 'Ana Ruiz' }, { id: 2, name: 'Luis Mora' }], pr = { id: 11, name: 'ABC500 -  Obra' };
+  const s = {
+    id: 22, formatted_number: '055000-2', revision: '1', title: ' Barandal ', due_date: '2027-01-14', status: { name: 'Open' },
+    ball_in_court: [{ id: 1, name: 'Ana Ruiz' }, { id: 9, name: 'Otra Empresa' }, { id: 2, name: 'Luis Mora' }],
+    approvers: [
+      { user: { id: 2 }, workflow_group_number: 2, sent_date: '2026-10-01', due_date: '2026-10-05' },
+      { user: { id: 2 }, workflow_group_number: 4, sent_date: '2026-12-10', due_date: '2026-12-24' },
+      { user: { id: 2 }, workflow_group_number: 5, sent_date: null, due_date: '2027-02-01' },
+      { user: { id: 1 }, workflow_group_number: 4, sent_date: '2026-12-10', returned_date: '2026-12-11', due_date: '2026-12-01' }]
+  };
+  a.deepEqual(p.pendienteDe(s, pr, [2], gente), { id: '22', proyecto: '11', proyectoNombre: 'ABC500 - Obra', codigo: 'ABC500', numero: '055000-2.1', titulo: 'Barandal', estado: 'Open', vence: '12/24/26', abierto: false, turno: ['Luis Mora', 'Ana Ruiz'] });
+  a.equal(p.pendienteDe({ ...s, approvers: undefined }, pr, [2], gente).vence, '01/14/27');
+});
+t('junta resultados sin repetir y ordena por fecha; sin fecha al final', () => {
+  const r = p.juntar([{ id: '1', vence: '01/05/27' }, { id: '2', vence: '' }, { id: '3', vence: '12/24/26' }, { id: '1', vence: '01/05/27' }]);
+  a.deepEqual(r.map((x) => x.id), ['3', '1', '2']);
+});
+t('nombre de la selección de personas', () => {
+  const g = [{ id: 1, name: 'Ana Ruiz' }, { id: 2, name: 'Luis Mora' }];
+  a.equal(p.nombreSeleccion([], 1, g, 'Estudio'), 'Yo'); a.equal(p.nombreSeleccion([1], 1, g, 'Estudio'), 'Yo');
+  a.equal(p.nombreSeleccion([2], 1, g, 'Estudio'), 'Luis Mora'); a.equal(p.nombreSeleccion([1, 2], 1, g, 'Estudio'), '2 personas');
+  a.equal(p.nombreSeleccion(['*'], 1, g, 'Estudio'), 'Todo Estudio');
 });

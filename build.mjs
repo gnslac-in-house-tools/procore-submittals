@@ -6,18 +6,18 @@ const de = (r) => new URL(r, import.meta.url), leer = (r) => readFileSync(de(r),
 const ultima = () => { try { return execSync('git describe --tags --abbrev=0', { cwd: de('.'), stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { return 'v0'; } };
 const version = process.env.VERSION || ultima() + '-local';
 // Solo quita sangría y líneas vacías; no toca el contenido.
+const tipos = { woff2: 'font/woff2', png: 'image/png', webp: 'image/webp' };
+const recursos = (t) => t.replace(/\{\{recurso:([\w.-]+)\}\}/g, (_, f) => `data:${tipos[f.split('.').pop()]};base64,${readFileSync(de('./src/recursos/' + f)).toString('base64')}`);
 const compacto = (r, v) => {
-  const js = leer(r).replaceAll('{{SITIO}}', SITIO).replaceAll('{{VERSION}}', v).split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+  const js = recursos(leer(r)).replaceAll('{{SITIO}}', SITIO).replaceAll('{{VERSION}}', v).split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
   new Function(js);
   return js;
 };
 const favorito = (js) => ('javascript:' + encodeURIComponent(js + '\nvoid 0;')).replaceAll('&', '&amp;').replaceAll("'", '&#39;').replaceAll('"', '&quot;');
 const url = favorito(compacto('./src/cargador.js', version));
 const fija = favorito(compacto('./src/panel.js', version + ' fija'));
-const tipos = { woff2: 'font/woff2', png: 'image/png', webp: 'image/webp' };
-const html = leer('./src/instalar.html')
-  .replaceAll('{{URL}}', () => url).replaceAll('{{FIJA}}', () => fija).replaceAll('{{VERSION}}', version)
-  .replace(/\{\{recurso:([\w.-]+)\}\}/g, (_, f) => `data:${tipos[f.split('.').pop()]};base64,${readFileSync(de('./src/recursos/' + f)).toString('base64')}`);
+const html = recursos(leer('./src/instalar.html')
+  .replaceAll('{{URL}}', () => url).replaceAll('{{FIJA}}', () => fija).replaceAll('{{VERSION}}', version));
 if (/\{\{\w+/.test(html)) throw new Error('Quedó un marcador sin reemplazar en la página');
 // Archivo de favoritos para importar: es la única forma de que un favorito con código tenga ícono.
 const icono = readFileSync(de('./src/recursos/icono.png')).toString('base64');
