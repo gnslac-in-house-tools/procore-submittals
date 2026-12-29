@@ -1,11 +1,11 @@
-/* Procore: descarga de Submittals. Solo hace lecturas (GET). Nunca responde, edita ni exporta en Procore. */
+/* Procore: descarga de Submittals. Lee y pide el Cover Sheet en PDF. Nunca responde ni edita en Procore. */
 (function (root) {
   'use strict';
 
   /* ---------- Funciones puras (se prueban con node) ---------- */
   function codigoProyecto(nombre) {
     var m = String(nombre || '').trim().match(/^[A-Za-z0-9]+/);
-    return m ? m[0].toUpperCase() : 'SIN-PROYECTO';
+    return m ? m[0].toUpperCase() : 'NO-PROJECT';
   }
   function partirDetalle(texto) {
     var m = String(texto || '').trim().match(/^#(.+?):\s*([\s\S]*)$/);
@@ -47,19 +47,19 @@
     return lista.filter(function (i) { return !vistos[i.id] && (vistos[i.id] = 1); }).sort(function (a, b) { return orden(a) < orden(b) ? -1 : orden(a) > orden(b) ? 1 : 0; });
   }
   function nombreSeleccion(ids, yo, gente, empresa) {
-    if (!ids.length || ids.length === 1 && ids[0] === yo) return 'Yo';
-    if (ids.indexOf('*') >= 0) return 'Todo ' + empresa;
-    if (ids.length > 1) return ids.length + ' personas';
+    if (!ids.length || ids.length === 1 && ids[0] === yo) return 'Me';
+    if (ids.indexOf('*') >= 0) return 'Everyone at ' + empresa;
+    if (ids.length > 1) return ids.length + ' people';
     return gente.filter(function (g) { return g.id === ids[0]; }).map(function (g) { return g.name; })[0] || '';
   }
-  function nombres2(turno) { return turno.slice(0, 2).join(', ') + (turno.length > 2 ? ' y ' + (turno.length - 2) + ' más' : ''); }
+  function nombres2(turno) { return turno.slice(0, 2).join(', ') + (turno.length > 2 ? ' and ' + (turno.length - 2) + ' more' : ''); }
   function textoTurno(turno) {
-    return 'Fuera de esta lista. ' + (turno.length ? 'Turno de: ' + nombres2(turno) : 'Nadie tiene el turno.');
+    return 'Not in this list. ' + (turno.length ? 'Waiting on: ' + nombres2(turno) : 'No one has the turn.');
   }
   function nombreSeguro(nombre, max) {
     max = max || 120;
     var s = String(nombre || '').replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').replace(/[. ]+$/, '').trim();
-    if (!s) s = 'sin-nombre';
+    if (!s) s = 'unnamed';
     if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s)) s = '_' + s;
     if (s.length > max) {
       var p = s.lastIndexOf('.');
@@ -100,118 +100,163 @@
     }).join('\r\n');
   }
 
-  /* PDF minimo: Helvetica, tamano carta. bloques = [{t, tam, negrita, x, sep}] */
-  var CP = { 8364: 128, 8218: 130, 8222: 132, 8230: 133, 8216: 145, 8217: 146, 8220: 147, 8221: 148, 8226: 149, 8211: 150, 8212: 151, 8482: 153 };
-  function textoPDF(s) {
-    var out = '';
-    s = String(s).normalize('NFC');
-    for (var i = 0; i < s.length; i++) {
-      var c = s.charCodeAt(i);
-      if (CP[c]) c = CP[c];
-      if (c === 40 || c === 41 || c === 92) out += '\\' + s[i];
-      else if (c >= 32 && c < 127) out += String.fromCharCode(c);
-      else if (c >= 128 && c <= 255) out += '\\' + ('000' + c.toString(8)).slice(-3);
-      else out += c < 32 ? ' ' : '?';
-    }
-    return out;
+  /* ---------- Un solo PDF por Submittal (usa pdf-lib, que llega como L) ---------- */
+  function nombreSubmittal(item) { return nombreSeguro('#' + item.numero + ' ' + item.titulo, 80); }
+  /* El contenido manda; la extensión solo cuenta para las imágenes que hay que convertir. */
+  function tipoArchivo(nombre, b) {
+    if (b[0] === 0xff && b[1] === 0xd8) return 'jpg';
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png';
+    if (new TextDecoder('latin1').decode(b.subarray(0, 1024)).indexOf('%PDF-') >= 0) return 'pdf';
+    return /\.(webp|gif|bmp)$/i.test(nombre) ? 'convertir' : 'otro';
   }
-  function partirLineas(texto, ancho, medir) {
-    var lineas = [];
-    String(texto).split(/\r?\n/).forEach(function (parrafo) {
-      var actual = '';
-      parrafo.split(/\s+/).forEach(function (p) {
-        while (medir(p) > ancho && p.length > 1) {
-          var n = p.length;
-          while (n > 1 && medir(p.slice(0, n)) > ancho) n--;
-          if (actual) { lineas.push(actual); actual = ''; }
-          lineas.push(p.slice(0, n));
-          p = p.slice(n);
+  /* Las fotos de celular guardan el giro en EXIF y el PDF no lo respeta. 1 = sin giro. */
+  function giroEXIF(b) {
+    try {
+      var d = new DataView(b.buffer, b.byteOffset, b.byteLength), p = 2;
+      while (b[p] === 0xff && b[p + 1] !== 0xda) {
+        if (b[p + 1] === 0xe1 && d.getUint32(p + 4) === 0x45786966) {
+          var t = p + 10, le = d.getUint16(t) === 0x4949, q = t + d.getUint32(t + 4, le);
+          for (var i = 0, n = d.getUint16(q, le); i < n; i++) if (d.getUint16(q + 2 + i * 12, le) === 0x112) return d.getUint16(q + 10 + i * 12, le);
         }
-        var prueba = actual ? actual + ' ' + p : p;
-        if (medir(prueba) > ancho && actual) { lineas.push(actual); actual = p; } else actual = prueba;
-      });
-      lineas.push(actual);
-    });
-    return lineas;
+        p += 2 + d.getUint16(p + 2);
+      }
+    } catch (e) { /* EXIF incompleto: se usa como viene */ }
+    return 1;
   }
-  function crearPDF(bloques, medidor) {
-    var W = 612, H = 792, M = 54, y = H - M, paginas = [''];
-    bloques.forEach(function (b) {
-      var tam = b.tam || 10, x = M + (b.x || 0);
-      var lineas = partirLineas(b.t, W - M - x, function (s) { return medidor(s, tam, !!b.negrita); });
-      y -= b.sep || 0;
-      lineas.forEach(function (l) {
-        if (y - tam < M) { paginas.push(''); y = H - M; }
-        y -= tam * 1.35;
-        paginas[paginas.length - 1] += 'BT /F' + (b.negrita ? 2 : 1) + ' ' + tam + ' Tf ' + x + ' ' + y.toFixed(1) + ' Td (' + textoPDF(l) + ') Tj ET\n';
+  /* Identifica los adjuntos con los que se armó un PDF, para saber después si cambió algo. */
+  async function firmaAdjuntos(adj, sinImagenes) {
+    var t = adj.map(function (a) { return a.id + '-' + (a.prostore_file_id || ''); }).sort().join(',') + (sinImagenes ? ',no-images' : ''), h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
+    return Array.from(new Uint8Array(h), function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function leerFirma(cola) { var m = cola.match(/%%EOF\s+%gp-submittals:([0-9a-f]{64})\s*$/); return m ? m[1] : ''; }
+  /* Los campos de formulario dependen de datos que no se copian: se vuelven sellos con el mismo aspecto. */
+  async function fijarCampos(L, src) {
+    var N = L.PDFName.of, ctx = src.context;
+    if (!src.catalog.lookup(N('AcroForm'))) return;
+    try {
+      var form = src.getForm(), letra = form.getDefaultFont();
+      form.getFields().forEach(function (f) { try { if (f.needsAppearancesUpdate()) f.defaultUpdateAppearances(letra); } catch (e) { /* firmas y campos raros: se quedan con el aspecto que traen */ } });
+    } catch (e) { /* formulario dañado: igual se conserva lo que ya se ve */ }
+    src.getPages().forEach(function (p) {
+      var an = p.node.Annots();
+      for (var i = an ? an.size() - 1 : -1; i >= 0; i--) {
+        var d = an.lookup(i);
+        if (!(d instanceof L.PDFDict) || d.lookup(N('Subtype')) !== N('Widget')) continue;
+        var ap = d.lookup(N('AP')), ref = ap instanceof L.PDFDict ? ap.get(N('N')) : null, n = ref && ctx.lookup(ref);
+        if (n instanceof L.PDFDict) { var est = d.lookup(N('AS')); ref = est ? n.get(est) : null; }
+        if (!ref) { an.remove(i); continue; }
+        d.set(N('AP'), ctx.obj({ N: ref }));
+        d.set(N('Subtype'), N('Stamp'));
+        ['FT', 'Parent', 'Kids', 'T', 'TU', 'TM', 'Ff', 'V', 'DV', 'MK', 'A', 'AA', 'AS', 'DA', 'Q', 'MaxLen', 'Opt'].forEach(function (k) { d.delete(N(k)); });
+      }
+    });
+    await src.flush();
+  }
+  /* Sin esto, las capas que el plano trae apagadas se verían en el PDF unido. */
+  function unirCapas(L, out, capas) {
+    var N = L.PDFName.of, ctx = out.context, todas = ctx.obj([]), d = ctx.obj({ BaseState: 'ON' });
+    if (!capas.length) return;
+    function lista(dic, k) { var a = dic.lookup(N(k)); return a instanceof L.PDFArray ? a.asArray() : []; }
+    capas.forEach(function (oc) {
+      var suyas = lista(oc, 'OCGs'), cfg = oc.lookup(N('D')), off = [];
+      suyas.forEach(function (r) { todas.push(r); });
+      if (!(cfg instanceof L.PDFDict)) return;
+      off = lista(cfg, 'OFF');
+      if (cfg.lookup(N('BaseState')) === N('OFF')) { var on = lista(cfg, 'ON').map(String); off = suyas.filter(function (r) { return on.indexOf(String(r)) < 0; }); }
+      [['OFF', off], ['Order', lista(cfg, 'Order')], ['RBGroups', lista(cfg, 'RBGroups')], ['Locked', lista(cfg, 'Locked')], ['AS', lista(cfg, 'AS')]].forEach(function (x) {
+        if (!x[1].length) return;
+        if (!d.has(N(x[0]))) d.set(N(x[0]), ctx.obj([]));
+        x[1].forEach(function (r) { d.lookup(N(x[0])).push(r); });
       });
     });
-    var obj = [], n = paginas.length;
-    obj.push('<</Type/Catalog/Pages 2 0 R>>');
-    obj.push('<</Type/Pages/Count ' + n + '/Kids[' + paginas.map(function (_, i) { return (5 + i * 2) + ' 0 R'; }).join(' ') + ']>>');
-    obj.push('<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>');
-    obj.push('<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>');
-    paginas.forEach(function (p, i) {
-      obj.push('<</Type/Page/Parent 2 0 R/MediaBox[0 0 ' + W + ' ' + H + ']/Resources<</Font<</F1 3 0 R/F2 4 0 R>>>>/Contents ' + (6 + i * 2) + ' 0 R>>');
-      obj.push('<</Length ' + p.length + '>>\nstream\n' + p + 'endstream');
-    });
-    var s = '%PDF-1.4\n', pos = [];
-    obj.forEach(function (o, i) { pos.push(s.length); s += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
-    var xref = s.length;
-    s += 'xref\n0 ' + (obj.length + 1) + '\n0000000000 65535 f \n' + pos.map(function (p) { return ('0000000000' + p).slice(-10) + ' 00000 n \n'; }).join('');
-    return s + 'trailer\n<</Size ' + (obj.length + 1) + '/Root 1 0 R>>\nstartxref\n' + xref + '\n%%EOF';
+    out.catalog.set(N('OCProperties'), ctx.obj({ OCGs: todas, D: d }));
   }
-  function nom(v) { return v == null ? '' : typeof v === 'object' ? (v.translated_name || v.name || v.label || '') : String(v); }
-  function dia(v) { var m = String(v || '').match(/^(\d{4})-(\d\d)-(\d\d)/); return m ? m[2] + '/' + m[3] + '/' + m[1] : ''; }
-  function bloquesPortada(item, s, q, limpiar) {
-    var resp = {}, adj = {}, b = [];
-    (q.responses || []).forEach(function (r) { resp[r.id] = r.name; });
-    (q.attachments || []).forEach(function (a) { adj[a.id] = a.name; });
-    function campo(k, v) { b.push({ t: k, tam: 8, sep: 7 }); b.push({ t: v || '--', tam: 10.5 }); }
-    function titulo(t) { b.push({ t: t, tam: 13, negrita: true, sep: 18 }); }
-    b.push({ t: 'Submittal ' + item.numero, tam: 20, negrita: true });
-    b.push({ t: s.title || item.titulo, tam: 13, sep: 2 });
-    b.push({ t: 'Resumen generado con datos de Procore. No es el Cover Sheet oficial.', tam: 8, sep: 4 });
-    titulo('Información general');
-    campo('Proyecto', item.proyectoNombre);
-    var sp = s.specification_section;
-    campo('Especificación', sp ? (sp.label || [sp.number, sp.description].filter(Boolean).join(' - ')) : '');
-    campo('Revisión', s.revision);
-    campo('Tipo', nom(s.type));
-    campo('Estado', nom(s.status));
-    campo('Fecha límite', dia(s.due_date));
-    campo('Submittal Manager', nom(s.submittal_manager));
-    campo('Contratista responsable', nom(s.responsible_contractor));
-    campo('Ball in Court', (s.ball_in_court || []).map(nom).join(', '));
-    campo('Descripción', limpiar(s.rich_text_description || s.description || ''));
-    titulo('Flujo de revisión');
-    (q.approvers || []).forEach(function (a) {
-      b.push({ t: a.name + (a.company_name ? ' (' + a.company_name + ')' : ''), tam: 10.5, negrita: true, sep: 8 });
-      b.push({ t: 'Respuesta: ' + (resp[a.response_id] || '--') + '   Enviado: ' + (dia(a.sent_date) || '--') + '   Límite: ' + (dia(a.due_date) || '--') + '   Devuelto: ' + (dia(a.returned_date) || '--'), tam: 9.5 });
-      var c = limpiar(a.comment || '');
-      if (c) b.push({ t: 'Comentario: ' + c, tam: 9.5 });
-      (a.attachment_ids || []).forEach(function (id) { if (adj[id]) b.push({ t: 'Adjunto: ' + adj[id], tam: 9.5 }); });
+  /* Un adjunto ligado a un revisor es su copia con comentarios. Lo que sube el contratista, o Procore no liga a nadie, es el original. */
+  function deQuien(adj, personas) {
+    return adj.map(function (a) {
+      var q = (personas || []).find(function (x) { return x.approver_type !== 'Submitter' && (x.attachment_ids || []).some(function (id) { return String(id) === String(a.id); }); });
+      if (!q) return 'Original';
+      var quien = q.company_name && q.name ? q.company_name + ' (' + q.name + ')' : q.company_name || q.name;
+      return 'Review' + (quien ? ' - ' + quien : '');
     });
-    titulo('Archivos adjuntos (' + (q.attachments || []).length + ')');
-    (q.attachments || []).forEach(function (a) { b.push({ t: '\u2022 ' + a.name, tam: 9.5, sep: 2 }); });
-    return b;
+  }
+  function marcador(a) { return (a.de ? a.de + ': ' : '') + a.nombre; }
+  function ponerIndice(L, out, partes) {
+    var ctx = out.context, raiz = ctx.nextRef(), refs = partes.map(function () { return ctx.nextRef(); });
+    partes.forEach(function (p, i) {
+      var o = { Title: L.PDFHexString.fromText(p.nombre), Parent: raiz, Dest: [p.ref, 'Fit'] };
+      if (i) o.Prev = refs[i - 1];
+      if (refs[i + 1]) o.Next = refs[i + 1];
+      ctx.assign(refs[i], ctx.obj(o));
+    });
+    ctx.assign(raiz, ctx.obj({ Type: 'Outlines', First: refs[0], Last: refs[refs.length - 1], Count: refs.length }));
+    out.catalog.set(L.PDFName.of('Outlines'), raiz);
+  }
+  /* Orden: Cover Sheet, los PDF como vienen en Procore y al final las imágenes, una por página y del tamaño de los PDF.
+     Lo que no se puede unir, y las imágenes si así se pide, regresa en «sueltos» para guardarlo aparte. */
+  async function unirPDF(L, titulo, portada, archivos, convertir, sinImagenes) {
+    var N = L.PDFName.of, out = await L.PDFDocument.create(), sueltos = [], partes = [], capas = [], medidas = {}, fotos = [], base;
+    async function agregar(nombre, bytes) {
+      var src = await L.PDFDocument.load(bytes, { updateMetadata: false, parseSpeed: L.ParseSpeeds.Fast });
+      if (String(src.catalog.lookup(N('NeedsRendering'))) === 'true') throw new Error('dynamic form');
+      var pags = src.getPages();
+      if (!pags.length) throw new Error('no pages');
+      await fijarCampos(L, src);
+      var cop = L.PDFObjectCopier.for(src.context, out.context), refs = pags.map(function (p) { return cop.copy(p.ref); }), oc = src.catalog.lookup(N('OCProperties'));
+      if (oc instanceof L.PDFDict) capas.push(cop.copy(oc));
+      var tam = refs.map(function (r) {
+        var pag = out.addPage(L.PDFPage.of(out.context.lookup(r), r, out)), c = pag.getCropBox();
+        return pag.getRotation().angle % 180 ? [c.height, c.width] : [c.width, c.height];
+      });
+      partes.push({ nombre: nombre, ref: refs[0] });
+      /* Los archivos incrustados (portafolios) no viajan con las páginas. */
+      var nom = src.catalog.lookup(N('Names'));
+      return { tam: tam, incrustados: src.catalog.has(N('Collection')) || (nom instanceof L.PDFDict && nom.has(N('EmbeddedFiles'))) };
+    }
+    base = (await agregar('Cover Sheet', portada)).tam[0];
+    for (var i = 0; i < archivos.length; i++) {
+      var a = archivos[i], tipo = tipoArchivo(a.nombre, a.bytes);
+      if (tipo === 'otro' || sinImagenes && tipo !== 'pdf') { sueltos.push(a); continue; }
+      try {
+        if (tipo === 'pdf') {
+          var r = await agregar(marcador(a), a.bytes);
+          r.tam.forEach(function (t) { var k = t.map(Math.round).join('x'); (medidas[k] = medidas[k] || { n: 0, t: t }).n++; });
+          if (r.incrustados) sueltos.push(a);
+        } else if (tipo === 'png') fotos.push({ nombre: a.nombre, marca: marcador(a), img: await out.embedPng(a.bytes) });
+        else fotos.push({ nombre: a.nombre, marca: marcador(a), img: await out.embedJpg(tipo === 'jpg' && giroEXIF(a.bytes) === 1 ? a.bytes : await convertir(a.bytes)) });
+      } catch (e) { sueltos.push(a); }
+    }
+    Object.keys(medidas).map(function (k) { return medidas[k]; }).sort(function (x, y) { return y.n - x.n; }).slice(0, 1).forEach(function (m) { base = m.t; });
+    var letra = fotos.length ? await out.embedFont('Helvetica') : null, k = Math.max(1, Math.min(base[0], base[1]) / 612), M = 36 * k, tam = 8 * k;
+    fotos.forEach(function (f, n) {
+      var pag = out.addPage([base[0], base[1]]), an = base[0] - 2 * M, al = base[1] - 2 * M - 2 * tam, e = Math.min(an / f.img.width, al / f.img.height, k), w = f.img.width * e, h = f.img.height * e;
+      var pie = Array.from('Image ' + (n + 1) + ' of ' + fotos.length + ' - ' + f.nombre, function (c) { try { letra.encodeText(c); return c; } catch (x) { return '?'; } }).join('');
+      if (letra.widthOfTextAtSize(pie, tam) > an) { while (letra.widthOfTextAtSize(pie + '...', tam) > an) pie = pie.slice(0, -1); pie += '...'; }
+      pag.drawImage(f.img, { x: (base[0] - w) / 2, y: M + 2 * tam + (al - h) / 2, width: w, height: h });
+      pag.drawText(pie, { x: M, y: M, size: tam, font: letra, color: L.rgb(0.35, 0.35, 0.35) });
+      partes.push({ nombre: f.marca, ref: pag.ref });
+    });
+    unirCapas(L, out, capas);
+    ponerIndice(L, out, partes);
+    out.setTitle(titulo);
+    return { bytes: await out.save({ objectsPerTick: 200 }), sueltos: sueltos, unidos: partes.length - 1 };
   }
 
-  var puras = { codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, pendienteDe: pendienteDe, juntar: juntar, nombreSeleccion: nombreSeleccion, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, partirLineas: partirLineas, crearPDF: crearPDF, bloquesPortada: bloquesPortada };
+  var puras = { codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, pendienteDe: pendienteDe, juntar: juntar, nombreSeleccion: nombreSeleccion, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, nombreSubmittal: nombreSubmittal, tipoArchivo: tipoArchivo, giroEXIF: giroEXIF, firmaAdjuntos: firmaAdjuntos, deQuien: deQuien, leerFirma: leerFirma, unirPDF: unirPDF };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puras; return; }
 
-  /* ---------- Procore (solo GET) ---------- */
+  /* ---------- Procore ---------- */
   var EMPRESA = '562949953433542';
-  var PORTADA = 'Resumen del Submittal.pdf';
-  if (!/(^|\.)procore\.com$/.test(location.hostname)) { alert('Abre Procore en esta pestaña y vuelve a hacer clic en el botón.'); return; }
+  var SOLO = 'Done: Cover Sheet only';
+  if (!/(^|\.)procore\.com$/.test(location.hostname)) { alert('Open Procore in this tab and click the button again.'); return; }
   var previo = document.getElementById('gp-submittals');
   if (previo) { previo.style.display = previo.style.display === 'none' ? '' : 'none'; return; }
 
   function espera(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function leer(url) {
     var r = await fetch(url, { method: 'GET', credentials: 'same-origin' });
-    if (r.status === 401 || /\/login|\/sign_in/.test(r.url)) throw new Error('La sesión de Procore se cerró. Vuelve a iniciar sesión.');
-    if (!r.ok) throw new Error('Procore respondió ' + r.status);
+    if (r.status === 401 || /\/login|\/sign_in/.test(r.url)) throw new Error('Your Procore session ended. Log in again.');
+    if (!r.ok) throw new Error('Procore returned ' + r.status);
     return r;
   }
   async function leerJSON(url) { return (await leer(url)).json(); }
@@ -219,7 +264,7 @@
     var url = '/' + EMPRESA + '/company/home/my_open_items', items = [], vistos = {};
     for (var p = 0; url && p < 40; p++) {
       var doc = new DOMParser().parseFromString(await (await leer(url)).text(), 'text/html');
-      if (!p && !/my open items/i.test(doc.body.textContent)) throw new Error('No encontré «My Open Items». Revisa que tu sesión siga abierta.');
+      if (!p && !/my open items/i.test(doc.body.textContent)) throw new Error('Could not find "My Open Items". Check that you are still logged in.');
       doc.querySelectorAll('tr').forEach(function (tr) {
         var c = tr.children;
         if (c.length < 6) return;
@@ -235,7 +280,7 @@
     return items;
   }
   async function bajar(adj) {
-    if (adj.file_unavailable) throw new Error('Procore marca el archivo como no disponible');
+    if (adj.file_unavailable) throw new Error('Procore marks this file as unavailable');
     for (var i = 0; i < 8; i++) {
       var r = await leer(adj.download_url);
       if (!/json/.test(r.headers.get('content-type') || '')) return r.blob();
@@ -244,17 +289,14 @@
         var f = await fetch(j.completedDownloadUrl);
         if (f.ok && !/json/.test(f.headers.get('content-type') || '')) {
           var b = await f.blob();
-          if (/\.pdf$/i.test(adj.name) && (await b.slice(0, 1024).text()).indexOf('%PDF-') < 0) throw new Error('El archivo recibido no es un PDF válido');
+          if (/\.pdf$/i.test(adj.name) && (await b.slice(0, 1024).text()).indexOf('%PDF-') < 0) throw new Error('The file received is not a valid PDF');
           if (b.size) return b;
         }
       }
       await espera(1500);
     }
-    throw new Error('Procore no terminó de preparar el archivo');
+    throw new Error('Procore did not finish preparing the file');
   }
-  var lienzo = document.createElement('canvas').getContext('2d');
-  function medir(s, tam, neg) { lienzo.font = (neg ? 'bold ' : '') + tam + 'px Helvetica, Arial'; return lienzo.measureText(s).width; }
-  function limpiar(html) { return new DOMParser().parseFromString(String(html).replace(/<(br|\/p|\/div|\/li)[^>]*>/gi, '\n'), 'text/html').body.textContent.trim(); }
 
   /* ---------- Guardado ---------- */
   var carpeta = null, modoDescargas = false;
@@ -273,24 +315,86 @@
       await espera(800);
     }
   }
-  async function procesar(item, avisar) {
-    var base = '/rest/v1.1/projects/' + item.proyecto + '/submittals/' + item.id;
-    var res = { nuevos: 0, saltados: 0, errores: [] };
-    var datos = await Promise.all([leerJSON(base + '?as_datetimes=true&display_company_with_name=true&serializer_view=minimal_show'), leerJSON(base + '/submittal_approvers_and_attachments_data')]);
-    var adj = datos[1].attachments || [], dir = null;
-    if (!modoDescargas) dir = await (await carpeta.getDirectoryHandle(nombreSeguro(item.codigo), { create: true })).getDirectoryHandle(nombreSeguro(item.numero), { create: true });
-    var nombres = nombresUnicos([PORTADA].concat(adj.map(function (a) { return nombreSeguro(a.name); }))).slice(1);
-    for (var i = 0; i < adj.length; i++) {
-      avisar('Bajando ' + (i + 1) + ' de ' + adj.length);
-      try {
-        if (dir && await existe(dir, nombres[i])) { res.saltados++; continue; }
-        await guardar(item, dir, nombres[i], await bajar(adj[i]));
-        res.nuevos++;
-      } catch (e) { res.errores.push(adj[i].name + ': ' + e.message); }
+  /* La única petición que no es GET: pide a Procore el Cover Sheet en PDF. Genera el archivo y no cambia el Submittal. */
+  async function bajarPortada(item) {
+    var ficha = (document.cookie.match(/(?:^|;\s*)csrf_token=([^;]+)/) || [])[1] || '';
+    var r = await fetch('/rest/v1.0/projects/' + item.proyecto + '/submittal_logs/' + item.id + '/advanced_exports.pdf', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': decodeURIComponent(ficha) }, body: JSON.stringify({ locale: 'en-US-x-owner', options: { files: ['cover_sheet'] } }) });
+    if (r.status === 401) throw new Error('Your Procore session ended. Log in again.');
+    if (!r.ok) throw new Error('Cover Sheet: Procore returned ' + r.status);
+    var j = await r.json();
+    if (!j.url) throw new Error('Procore did not return the Cover Sheet');
+    var f = await fetch(j.url), b = f.ok ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array(0);
+    if (tipoArchivo('', b) !== 'pdf') throw new Error('The Cover Sheet is not a valid PDF');
+    return b;
+  }
+  /* Endereza fotos giradas y pasa a JPG los formatos que el PDF no acepta. */
+  async function aJPG(bytes) {
+    var m = await createImageBitmap(new Blob([bytes]), { imageOrientation: 'from-image' }), c = document.createElement('canvas'), x = c.getContext('2d');
+    c.width = m.width; c.height = m.height;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(m, 0, 0);
+    return new Uint8Array(await (await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.92); })).arrayBuffer());
+  }
+  var libreria = null;
+  function cargarPDF() {
+    if (window.gpPDF) return Promise.resolve(window.gpPDF.PDFLib);
+    libreria = libreria || new Promise(function (ok, mal) {
+      var s = document.createElement('script');
+      s.referrerPolicy = 'no-referrer';
+      s.src = '{{SITIO}}pdf-lib-1.17.1.js';
+      s.onload = function () { ok(window.gpPDF.PDFLib); };
+      s.onerror = function () { libreria = null; s.remove(); mal(new Error('Could not load the PDF library. Check your connection and try again.')); };
+      document.head.appendChild(s);
+    });
+    return libreria;
+  }
+  /* null: no existe. '': existe, pero no lo hizo esta herramienta o alguien lo editó. */
+  async function firmaGuardada(dir, nombre) {
+    try { var f = await (await dir.getFileHandle(nombre)).getFile(); return f.size ? leerFirma(await f.slice(-200).text()) : null; } catch (e) { if (e.name === 'NotFoundError') return null; throw e; }
+  }
+  /* op.unir: un solo PDF por Submittal. op.imagenes: con las imágenes adentro. Sin unir, cada archivo se guarda como viene. */
+  async function procesar(item, op, avisar) {
+    var L = op.unir ? await cargarPDF() : null, q = await leerJSON('/rest/v1.1/projects/' + item.proyecto + '/submittals/' + item.id + '/submittal_approvers_and_attachments_data');
+    var adj = q.attachments || [], de = deQuien(adj, q.approvers), res = { nuevos: 0, saltados: 0, sueltos: 0, errores: [], total: adj.length, nota: '' }, nombre = nombreSubmittal(item), firma = await firmaAdjuntos(adj, !op.imagenes), dir = null, archivos = [];
+    if (!modoDescargas) {
+      dir = await (await carpeta.getDirectoryHandle(nombreSeguro(item.codigo), { create: true })).getDirectoryHandle(nombre, { create: true });
+      if (!op.unir) return separados(item, adj, dir, nombre, res, avisar);
+      var previa = await firmaGuardada(dir, nombre + '.pdf');
+      if (previa === firma) { res.saltados = 1; return res; }
+      if (previa === '') { res.saltados = 1; res.nota = 'The PDF in the folder was edited or made by someone else, so it was not replaced. Rename it to download a new one.'; return res; }
     }
-    avisar('Creando resumen');
-    await guardar(item, dir, PORTADA, new Blob([crearPDF(bloquesPortada(item, datos[0], datos[1], limpiar), medir)], { type: 'application/pdf' }));
-    res.total = adj.length;
+    if (!op.unir) return separados(item, adj, null, nombre, res, avisar);
+    avisar('Getting Cover Sheet');
+    var portada = await bajarPortada(item);
+    for (var i = 0; i < adj.length; i++) {
+      avisar('Downloading ' + (i + 1) + ' of ' + adj.length);
+      try { archivos.push({ nombre: adj[i].name, de: de[i], bytes: new Uint8Array(await (await bajar(adj[i])).arrayBuffer()) }); } catch (e) { res.errores.push(adj[i].name + ': ' + e.message); }
+    }
+    /* Un PDF incompleto parecería completo: si falta algo, no se guarda. */
+    if (res.errores.length) return res;
+    avisar('Merging PDF');
+    var u = await unirPDF(L, nombre, portada, archivos, aJPG, !op.imagenes), nombres = nombresUnicos([nombre + '.pdf'].concat(u.sueltos.map(function (a) { return nombreSeguro(a.nombre); })));
+    /* El PDF va al final: si existe, lo demás ya está guardado. */
+    for (var k = 0; k < u.sueltos.length; k++) {
+      if (dir && await existe(dir, nombres[k + 1])) { res.saltados++; continue; }
+      await guardar(item, dir, nombres[k + 1], new Blob([u.sueltos[k].bytes]));
+      res.nuevos++;
+    }
+    await guardar(item, dir, nombres[0], new Blob([u.bytes, '\n%gp-submittals:' + firma + '\n'], { type: 'application/pdf' }));
+    res.nuevos++;
+    res.sueltos = u.sueltos.length;
+    return res;
+  }
+  /* Cada archivo se ve por separado, así que lo que falle se informa y lo demás sí se guarda. */
+  async function separados(item, adj, dir, nombre, res, avisar) {
+    var partes = [{ name: 'Cover Sheet', leer: async function () { return new Blob([await bajarPortada(item)], { type: 'application/pdf' }); } }].concat(adj.map(function (a) { return { name: a.name, leer: function () { return bajar(a); } }; }));
+    var nombres = nombresUnicos([nombreSeguro(nombre + ' - Cover Sheet.pdf')].concat(adj.map(function (a) { return nombreSeguro(a.name); })));
+    res.separados = true;
+    for (var i = 0; i < partes.length; i++) {
+      if (dir && await existe(dir, nombres[i])) { res.saltados++; continue; }
+      avisar('Downloading ' + (i + 1) + ' of ' + partes.length);
+      try { await guardar(item, dir, nombres[i], await partes[i].leer()); res.nuevos++; } catch (e) { res.errores.push(partes[i].name + ': ' + e.message); }
+    }
+    if (adj.length || res.errores.length) res.total = partes.length;
     return res;
   }
 
@@ -307,7 +411,7 @@
       --linea:light-dark(rgba(16,20,18,.1),rgba(255,255,255,.09));--borde:light-dark(rgba(16,20,18,.5),rgba(255,255,255,.42));--pasar:light-dark(rgba(16,20,18,.05),rgba(255,255,255,.06));
       --bien:light-dark(#1e7b34,#62ce6e);--bien2:light-dark(#e6f3e9,rgba(98,206,110,.14));--mal:light-dark(#b3261e,#ff7a73);--mal2:light-dark(#fbe9e7,rgba(216,39,31,.18));--ojo:light-dark(#a04a08,#f39a4a);--hueso:light-dark(#e6e9e7,#292b2c);--brillo:light-dark(#f7f8f7,#414445)}
     *{box-sizing:border-box}[hidden]{display:none!important}
-    .p{position:fixed;inset:0 0 0 auto;width:min(800px,100vw);z-index:2147483000;background:var(--canvas);color:var(--tinta);font:400 14px/1.45 Outfit,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:10px;padding:14px;box-shadow:-18px 0 50px rgba(0,0,0,.22)}
+    .p{position:fixed;inset:0 0 0 auto;width:min(940px,100vw);z-index:2147483000;background:var(--canvas);color:var(--tinta);font:400 14px/1.45 Outfit,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:10px;padding:14px;box-shadow:-18px 0 50px rgba(0,0,0,.22)}
     header{display:flex;align-items:center;gap:10px;padding:0 4px}.marca{width:34px;height:34px;border-radius:11px;background:var(--panel);display:grid;place-items:center;box-shadow:0 0 0 1px var(--linea)}.marca svg{width:22px;height:22px}
     h1{font-size:16px;font-weight:500;margin:0;flex:1}h1 small{font-size:13px;font-weight:400;color:var(--tinta2);margin-left:4px}
     button,select,input[type=search]{font:inherit;color:inherit;min-height:40px;border:1px solid var(--borde);border-radius:22px;background:var(--panel);padding:0 16px}
@@ -322,7 +426,7 @@
     .datos{margin:8px 0 0;color:var(--tinta2)}.datos b{font-weight:600;color:var(--tinta)}
     .destino{display:grid;gap:6px;justify-items:end;text-align:right;max-width:320px}.destino span{overflow-wrap:anywhere}
     .barra{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--linea)}.barra i{display:block;height:100%;background:#f47230;transform:scaleX(0);transform-origin:left;transition:transform .4s cubic-bezier(.2,.7,.2,1)}
-    ::placeholder{color:var(--tinta2);opacity:1}.filtros{display:flex;gap:8px}.filtros input{flex:1;min-width:0}
+    ::placeholder{color:var(--tinta2);opacity:1}.filtros{display:flex;gap:8px;flex-wrap:wrap}.filtros input[type=search]{flex:1;min-width:160px}
     .l{flex:1;min-height:120px;overflow:auto;background:var(--panel);border-radius:22px;box-shadow:0 0 0 1px var(--linea)}
     table{width:100%;border-collapse:collapse}th{position:sticky;top:0;z-index:1;background:var(--panel);text-align:left;font-weight:400;font-size:13px;color:var(--tinta2);padding:12px 8px;box-shadow:0 1px 0 var(--linea)}
     td{padding:11px 8px;vertical-align:top}tr+tr td{border-top:1px solid var(--linea)}tbody tr:hover{background:var(--pasar)}
@@ -333,25 +437,27 @@
     .e.t span,.e.va span{padding:0}.e.t span::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}.e.va span{color:var(--tinta)}.e.va span::before{background:#f47230}.e.ok span{color:var(--bien);background:var(--bien2)}.e.mal span{color:var(--mal);background:var(--mal2)}
     .vacio{padding:28px 20px;color:var(--tinta2)}
     details{color:var(--tinta2);padding:0 6px}summary{cursor:pointer;width:max-content;color:var(--tinta)}details p{margin:6px 0 0;max-width:72ch}
-    footer{display:flex;gap:8px;align-items:center;padding:0 0 0 6px}.s{flex:1;min-width:0}.s.mal{color:var(--mal)}
+    footer{display:flex;gap:8px;align-items:center;padding:0 0 0 6px}footer:has([open]){align-items:flex-end}footer details{padding:0}.izq{flex:1;min-width:0}.s{display:block}.s.mal{color:var(--mal)}
     .gensler{width:78px;height:18px;margin-right:4px;background:var(--tinta);mask:url({{recurso:gensler-negro.png}}) center/contain no-repeat}
-    .quien{position:relative}#quien{max-width:230px;display:flex;align-items:center;gap:8px}#quien span{overflow:hidden;text-overflow:ellipsis}#quien::after{content:"";flex:none;width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+    .quien{position:relative}#quien{max-width:230px;display:flex;align-items:center;gap:8px}#quien span{overflow:hidden;text-overflow:ellipsis}#quien::after,.sel::after{content:"";flex:none;width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+    .sel{position:relative;display:flex;align-items:center}.sel select{appearance:none;padding-right:36px;cursor:pointer}.sel::after{position:absolute;right:17px;pointer-events:none}
     .menu{position:absolute;z-index:5;top:46px;left:0;width:300px;padding:10px;display:grid;gap:8px;background:var(--panel);border-radius:22px;box-shadow:0 0 0 1px var(--linea),0 18px 44px rgba(0,0,0,.3)}.menu input[type=search]{width:100%}
     .gente{max-height:min(320px,45vh);overflow:auto}.gente label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;cursor:pointer}.gente label:hover{background:var(--pasar)}.gente label.corte{border-bottom:1px solid var(--linea);border-radius:12px 12px 0 0;margin-bottom:4px}.gente p{margin:0;padding:8px 10px;color:var(--tinta2)}.gente input{margin:0;flex:none}
     .pie{display:flex;justify-content:space-between;gap:8px}
+    .partido{position:relative;display:flex;gap:2px}.partido #bajar{border-radius:22px 6px 6px 22px;padding-right:18px}#opc{width:42px;padding:0 4px 0 0;border-radius:6px 22px 22px 6px;display:grid;place-items:center}#opc::before{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}#bajar:disabled+#opc:not(:hover,[aria-expanded=true]){opacity:.6}#opc[aria-expanded=true]::before{margin-top:4px;transform:rotate(225deg)}
+    #opciones{top:auto;bottom:48px;left:auto;right:0;width:290px;gap:2px}#opciones label{display:flex;gap:10px;padding:9px 10px;border-radius:12px;cursor:pointer}#opciones label:hover{background:var(--pasar)}#opciones input{flex:none;margin-top:2px}#opciones small{display:block;font-size:12px;color:var(--tinta2)}#opciones .sub{margin-left:27px}#opciones .sub:has(:disabled){opacity:.42;cursor:default;background:none}
     .hueso{display:block;height:12px;border-radius:6px;background:linear-gradient(100deg,var(--hueso) 35%,var(--brillo) 50%,var(--hueso) 65%) 100% 0/300% 100%;animation:brillo 1.5s linear infinite}.cifra .hueso{width:72px;height:50px;margin:3px 0 4px;border-radius:14px}.datos .hueso{width:170px;margin:4px 0}tr.carga:hover{background:none}tr.carga td{padding-top:17px;padding-bottom:17px}
     @keyframes brillo{to{background-position:0 0}}@keyframes pulso{50%{opacity:.35}}
-    @media(max-width:620px){.filtros{flex-wrap:wrap}.destino{justify-items:start;text-align:left}footer{flex-wrap:wrap}.s{flex-basis:100%}}
+    @media(max-width:620px){.filtros{flex-wrap:wrap}.destino{justify-items:start;text-align:left}footer{flex-wrap:wrap}.izq{flex-basis:100%}}
     @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.hueso{background:light-dark(#d3d8d5,#3b3e40);animation:pulso 2s ease-in-out infinite!important;animation-delay:calc(var(--n,0)*.14s - 2s)!important}}
   </style>
-  <div class="p" role="dialog" aria-label="Descarga de Submittals">
-    <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><span class="gensler" role="img" aria-label="Gensler"></span><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
-    <section class="luz"><div><div class="cifra"><span id="cifra">&ndash;</span><small id="unidad">pendientes</small></div><p class="datos" id="datos">Leyendo Procore</p></div>
-      <div class="destino"><span id="ruta">Elige dónde guardar los archivos.</span><button id="carpeta">Elegir carpeta</button></div><div class="barra" id="barra" hidden><i></i></div></section>
-    <div class="filtros"><div class="quien"><button id="quien" aria-haspopup="dialog" aria-expanded="false" disabled><span id="quientxt">Turno de: Yo</span></button><div class="menu" id="menu" role="dialog" aria-label="Elegir de quién es el turno" hidden><input type="search" id="buscaquien" placeholder="Buscar persona" aria-label="Buscar persona"><div class="gente" id="gente"></div><div class="pie"><button id="soloyo">Solo yo</button><button class="m" id="ver">Ver pendientes</button></div></div></div><select id="proy" aria-label="Proyecto"></select><input type="search" id="buscar" placeholder="Buscar proyecto, número o título" aria-label="Buscar"></div>
-    <div class="l"><table><thead><tr><th><input type="checkbox" id="todos" aria-label="Seleccionar todos"></th><th>Proyecto</th><th>Número</th><th>Título</th><th>Vence</th><th>Descarga</th></tr></thead><tbody id="filas"></tbody></table><div class="vacio" id="vacio" hidden>Ningún Submittal coincide con la búsqueda.</div></div>
-    <details><summary>Qué lee esta herramienta</summary><p>De Procore, tus pendientes y el Submittal abierto. Para filtrar por persona, también los nombres de la gente de tu empresa y sus pendientes en los proyectos que tú ves. Nunca responde ni modifica nada.</p><p>De tu computadora, solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p>Tampoco manda información a otro sitio: todo va de Procore a tu carpeta. De GitHub solo baja el código de este panel, para mantenerlo al día.</p></details>
-    <footer><span class="s" id="estado" role="status">Cargando la lista...</span><button id="reporte" disabled>Guardar reporte</button><button id="parar" hidden>Detener</button><button class="m" id="bajar" disabled>Descargar</button></footer>
+  <div class="p" role="dialog" aria-label="Submittal downloads">
+    <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><span class="gensler" role="img" aria-label="Gensler"></span><button class="x" id="cerrar" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
+    <section class="luz"><div><div class="cifra"><span id="cifra">&ndash;</span><small id="unidad">pending</small></div><p class="datos" id="datos">Reading Procore</p></div>
+      <div class="destino"><span id="ruta">Choose where to save the files.</span><button id="carpeta">Choose folder</button></div><div class="barra" id="barra" hidden><i></i></div></section>
+    <div class="filtros"><div class="quien"><button id="quien" aria-haspopup="dialog" aria-expanded="false" disabled><span id="quientxt">Waiting on: Me</span></button><div class="menu" id="menu" role="dialog" aria-label="Choose who it is waiting on" hidden><input type="search" id="buscaquien" placeholder="Search people" aria-label="Search people"><div class="gente" id="gente"></div><div class="pie"><button id="soloyo">Only me</button><button class="m" id="ver">Show pending</button></div></div></div><span class="sel"><select id="proy" aria-label="Project"></select></span><input type="search" id="buscar" placeholder="Search project, number or title" aria-label="Search"></div>
+    <div class="l"><table><thead><tr><th><input type="checkbox" id="todos" aria-label="Select all"></th><th>Project</th><th>Number</th><th>Title</th><th>Due</th><th>Download</th></tr></thead><tbody id="filas"></tbody></table><div class="vacio" id="vacio" hidden>No submittals match your search.</div></div>
+    <footer><div class="izq"><span class="s" id="estado" role="status">Loading the list...</span><details><summary>What this tool reads</summary><p>To filter by person, it reads the names of the people in your company and their pending submittals in the projects you can see.</p><p>On your computer, only the folder you choose, to see which files are already there. It does not read your email or other folders.</p><p>In Procore, it reads your open submittals and asks for the Cover Sheet as a PDF. It never responds to or edits a submittal. Everything goes from Procore to your folder. Only this tool's code comes from GitHub.</p></details></div><button id="reporte" disabled>Save report</button><button id="parar" hidden>Stop</button><div class="partido" id="partido"><button class="m" id="bajar" disabled>Download</button><button class="m" id="opc" aria-label="Download options" aria-haspopup="dialog" aria-expanded="false"></button><div class="menu" id="opciones" role="dialog" aria-label="Download options" hidden><label><input type="checkbox" id="unir" checked><span>Combine into one PDF<small>One PDF per submittal, Cover Sheet first</small></span></label><label class="sub"><input type="checkbox" id="imagenes" checked><span>Add images to the PDF<small>At the end, one per page</small></span></label></div></div></footer>
   </div>`;
   function $(id) { return sh.getElementById(id); }
   var items = [], sel = {}, avance = {}, reporte = [], corriendo = false, parar = false;
@@ -381,11 +487,11 @@
     try {
       yo = (await leerJSON('/rest/v1.0/me')).id;
       var u = await leerJSON('/rest/v1.0/companies/' + EMPRESA + '/users/' + yo);
-      if (!u.vendor) throw new Error('tu cuenta no tiene empresa en Procore');
+      if (!u.vendor) throw new Error('your account has no company in Procore');
       empresa = u.vendor.name;
       gente = (await paginas('/rest/v1.0/companies/' + EMPRESA + '/users?per_page=100&filters[vendor_id]=' + u.vendor.id)).filter(function (g) { return g.is_active; })
         .map(function (g) { return { id: g.id, name: g.name.replace(/\s+/g, ' ').trim() }; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
-    } catch (e) { avisoGente = 'No se pudo leer la lista de personas: ' + e.message; }
+    } catch (e) { avisoGente = 'Could not read the list of people: ' + e.message; }
     if (!$('menu').hidden) pintarGente();
   }
   function pintarGente() {
@@ -400,16 +506,16 @@
       la.append(ch, t); c.appendChild(la);
     }
     if (gente.length) {
-      fila('*', 'Todo ' + empresa + ' (' + gente.length + ')');
-      fila(yo, 'Yo', true);
+      fila('*', 'Everyone at ' + empresa + ' (' + gente.length + ')');
+      fila(yo, 'Me', true);
       gente.forEach(function (g) { if (g.id !== yo) fila(g.id, g.name); });
     }
-    if (!c.children.length) c.appendChild(document.createElement('p')).textContent = gente.length ? 'Nadie coincide con la búsqueda.' : avisoGente || 'Leyendo la lista de personas...';
+    if (!c.children.length) c.appendChild(document.createElement('p')).textContent = gente.length ? 'No one matches the search.' : avisoGente || 'Reading the list of people...';
     $('soloyo').disabled = !gente.length; contar();
   }
   function contar() {
     $('ver').disabled = !borrador.length;
-    $('ver').textContent = 'Ver pendientes' + (borrador.length > 1 && borrador.indexOf('*') < 0 ? ' (' + borrador.length + ')' : '');
+    $('ver').textContent = 'Show pending' + (borrador.length > 1 && borrador.indexOf('*') < 0 ? ' (' + borrador.length + ')' : '');
   }
   function menu(on) {
     $('menu').hidden = !on; $('quien').setAttribute('aria-expanded', on);
@@ -427,10 +533,10 @@
     elegidas = ids.indexOf('*') >= 0 ? ['*'] : ids;
     menu(false); $('quien').focus();
     var etiqueta = nombreSeleccion(elegidas, yo, gente, empresa);
-    $('quientxt').textContent = 'Turno de: ' + etiqueta;
-    if (soloYo()) { poner(mios.slice(), 'Marca los que quieras descargar.'); return; }
+    $('quientxt').textContent = 'Waiting on: ' + etiqueta;
+    if (soloYo()) { poner(mios.slice(), ''); return; }
     cargando = true; items = []; sel = {}; pintar();
-    $('estado').className = 's'; $('estado').textContent = 'Buscando en tus proyectos...';
+    $('estado').className = 's'; $('estado').textContent = 'Searching your projects...';
     try {
       var pr = await paginas('/rest/v1.0/projects?company_id=' + EMPRESA + '&per_page=100'), cola = pr.slice(), hechos = 0, fallas = [], l = [];
       var filtro = (elegidas[0] === '*' ? gente.map(function (g) { return g.id; }) : elegidas).map(function (id) { return '&filters[ball_in_court_id][]=' + id; }).join('');
@@ -438,19 +544,19 @@
         while (cola.length) {
           var p = cola.shift();
           try { (await paginas('/rest/v1.1/projects/' + p.id + '/submittals?per_page=100' + filtro)).forEach(function (s) { l.push(pendienteDe(s, p, elegidas, gente)); }); } catch (e) { fallas.push(e.message); }
-          $('estado').textContent = 'Buscando en tus proyectos: ' + (++hechos) + ' de ' + pr.length;
+          $('estado').textContent = 'Searching your projects: ' + (++hechos) + ' of ' + pr.length;
         }
       }));
       if (pr.length && fallas.length === pr.length) throw new Error(fallas[0]);
-      poner(juntar(l), 'Se buscó en los ' + pr.length + ' proyectos que ve tu cuenta.' + (fallas.length ? ' No se pudieron leer ' + fallas.length + '.' : ''));
+      poner(juntar(l), 'Searched the ' + pr.length + ' projects your account can see.' + (fallas.length ? ' ' + fallas.length + ' could not be read.' : ''));
       if (fallas.length) $('estado').className = 's mal';
-    } catch (e) { poner([], 'No se pudo buscar: ' + e.message); $('estado').className = 's mal'; }
+    } catch (e) { poner([], 'Could not search: ' + e.message); $('estado').className = 's mal'; }
   }
   function proyectos() {
     var c = {}, antes = $('proy').value;
     items.forEach(function (i) { c[i.codigo] = (c[i.codigo] || 0) + 1; });
     $('proy').textContent = '';
-    $('proy').add(new Option('Todos los proyectos', ''));
+    $('proy').add(new Option('All projects', ''));
     Object.keys(c).sort().forEach(function (k) { $('proy').add(new Option(k + ' (' + c[k] + ')', k)); });
     $('proy').value = c[antes] ? antes : '';
   }
@@ -470,7 +576,7 @@
     items = items.filter(function (i) { return mio(i) || sel[i.id] || avance[i.id] || ids && i.id === ids.id; });
     if (nuevo) items.unshift(nuevo);
     proyectos(); pintar();
-    if (error) $('estado').textContent = 'No se pudo leer el Submittal abierto: ' + error;
+    if (error) $('estado').textContent = 'Could not read the open submittal: ' + error;
   }
   function celda(tr, texto, clase) { var td = tr.insertCell(); td.textContent = texto; if (clase) td.className = clase; return td; }
   function pintar() {
@@ -478,7 +584,7 @@
     var v = visibles(), tb = $('filas');
     tb.textContent = '';
     $('vacio').hidden = v.length > 0 || !items.length && soloYo();
-    $('vacio').textContent = items.length ? 'Ningún Submittal coincide con la búsqueda.' : 'No hay pendientes en los proyectos que ve tu cuenta. Puede haber en proyectos a los que no tienes acceso.';
+    $('vacio').textContent = items.length ? 'No submittals match your search.' : 'Nothing pending in the projects your account can see. There may be some in projects you cannot access.';
     v.forEach(function (i) {
       var tr = tb.insertRow(), ch = document.createElement('input');
       ch.type = 'checkbox'; ch.checked = !!sel[i.id]; ch.disabled = corriendo;
@@ -486,10 +592,10 @@
       ch.onchange = function () { sel[i.id] = ch.checked; botones(); };
       tr.insertCell().appendChild(ch);
       celda(tr, i.codigo, 'n'); celda(tr, i.numero, 'n'); var ti = celda(tr, i.titulo);
-      if (i.abierto || !soloYo()) { var q = ti.appendChild(document.createElement('small')); q.className = 'fuera'; q.textContent = i.abierto ? textoTurno(i.turno) : 'Turno de: ' + nombres2(i.turno); q.title = i.turno.join(', '); }
+      if (i.abierto || !soloYo()) { var q = ti.appendChild(document.createElement('small')); q.className = 'fuera'; q.textContent = i.abierto ? textoTurno(i.turno) : 'Waiting on: ' + nombres2(i.turno); q.title = i.turno.join(', '); }
       var fv = celda(tr, i.vence, 'n g');
-      if (diasPara(i.vence, new Date()) < 0) { fv.className = 'n tarde'; fv.appendChild(document.createElement('small')).textContent = 'Vencido'; }
-      var a = avance[i.id] || { t: 'Pendiente', c: 't' };
+      if (diasPara(i.vence, new Date()) < 0) { fv.className = 'n tarde'; fv.appendChild(document.createElement('small')).textContent = 'Overdue'; }
+      var a = avance[i.id] || { t: 'Pending', c: 't' };
       i.celda = celda(tr, '', 'e');
       estadoFila(i, a);
     });
@@ -497,10 +603,10 @@
   }
   function botones() {
     var n = items.filter(function (i) { return sel[i.id]; }).length, v = visibles().filter(mio);
-    $('bajar').textContent = n ? 'Descargar ' + n : 'Descargar';
+    $('bajar').textContent = n ? 'Download ' + n : 'Download';
     $('bajar').disabled = corriendo || !n;
-    $('bajar').hidden = corriendo; $('parar').hidden = !corriendo;
-    $('carpeta').disabled = corriendo; $('todos').disabled = $('quien').disabled = corriendo || cargando;
+    $('partido').hidden = corriendo; $('parar').hidden = !corriendo;
+    $('carpeta').disabled = $('todos').disabled = corriendo || !items.length; $('quien').disabled = corriendo || cargando;
     $('reporte').disabled = corriendo || !reporte.length;
     $('todos').checked = v.length > 0 && v.every(function (i) { return sel[i.id]; });
   }
@@ -508,63 +614,72 @@
   function estadoFila(i, a) { var sp = document.createElement('span'); sp.textContent = a.t; i.celda.textContent = ''; i.celda.appendChild(sp); i.celda.className = 'e ' + a.c; i.celda.title = a.d || ''; }
   function cabecera(k, n) {
     $('barra').hidden = !n;
-    if (n) { $('cifra').textContent = k; $('unidad').textContent = 'de ' + n + (n === 1 ? ' listo' : ' listos'); $('datos').textContent = 'No cierres esta pestaña mientras descarga.'; $('barra').firstChild.style.transform = 'scaleX(' + k / n + ')'; return; }
+    if (n) { $('cifra').textContent = k; $('unidad').textContent = 'of ' + n + ' processed'; $('datos').textContent = 'Keep this tab open while it downloads.'; $('barra').firstChild.style.transform = 'scaleX(' + k / n + ')'; return; }
     var r = contarFechas(items.filter(mio), new Date()), total = items.filter(mio).length;
-    $('cifra').textContent = total; $('unidad').textContent = (total === 1 ? 'pendiente' : 'pendientes') + (soloYo() ? '' : ' de ' + (elegidas[0] === '*' ? empresa : nombreSeleccion(elegidas, yo, gente, empresa)));
-    $('datos').innerHTML = '<b>' + r.vencidos + '</b> ' + (r.vencidos === 1 ? 'vencido' : 'vencidos') + ' &middot; <b>' + r.semana + '</b> ' + (r.semana === 1 ? 'vence' : 'vencen') + ' en 7 días';
+    $('cifra').textContent = total; $('unidad').textContent = 'pending' + (soloYo() ? '' : ' for ' + (elegidas[0] === '*' ? empresa : nombreSeleccion(elegidas, yo, gente, empresa)));
+    $('datos').innerHTML = '<b>' + r.vencidos + '</b> ' + 'overdue' + ' &middot; <b>' + r.semana + '</b> ' + 'due within 7 days';
   }
   async function elegir() {
-    if (!window.showDirectoryPicker) { modoDescargas = true; $('ruta').textContent = 'Este navegador no deja elegir carpeta. Se guardará en Descargas.'; return true; }
+    if (!window.showDirectoryPicker) { modoDescargas = true; $('ruta').textContent = 'This browser cannot choose a folder. Files will go to Downloads.'; return true; }
     try {
       carpeta = await window.showDirectoryPicker({ id: 'procore-submittals', mode: 'readwrite' });
       modoDescargas = false;
-      $('ruta').textContent = 'Se guarda en ' + carpeta.name + '\\proyecto\\número';
-      $('carpeta').textContent = 'Cambiar carpeta';
+      $('ruta').textContent = 'Saving to ' + carpeta.name + '\\project\\#number title';
+      $('carpeta').textContent = 'Change folder';
       return true;
     } catch (e) {
       if (e.name === 'AbortError') return false;
       modoDescargas = true;
-      $('ruta').textContent = 'No se permitió usar carpetas. Se guardará en Descargas.';
+      $('ruta').textContent = 'Folder access was not allowed. Files will go to Downloads.';
       return true;
     }
   }
   async function descargar() {
     if (!carpeta && !modoDescargas && !(await elegir())) return;
-    var cola = items.filter(function (i) { return sel[i.id]; }), bien = 0, mal = 0, hechos = 0;
-    corriendo = true; parar = false; pintar();
+    var cola = items.filter(function (i) { return sel[i.id]; }), bien = 0, mal = 0, hechos = 0, op = { unir: $('unir').checked, imagenes: $('imagenes').checked };
+    opciones(false); corriendo = true; parar = false; pintar();
     for (var k = 0; k < cola.length && !parar; k++) {
       var it = cola[k], r = null, err = '';
-      $('estado').textContent = 'Descargando ' + (k + 1) + ' de ' + cola.length;
-      marcar(it, 'Leyendo', 'va');
+      $('estado').textContent = 'Downloading ' + (k + 1) + ' of ' + cola.length;
+      marcar(it, 'Reading', 'va');
       cabecera(hechos, cola.length);
-      try { r = await procesar(it, function (t) { marcar(it, t, 'va'); }); err = r.errores.join(' | '); } catch (e) { err = e.message; }
+      try { r = await procesar(it, op, function (t) { marcar(it, t, 'va'); }); err = r.errores.join(' | '); } catch (e) { err = e.message; }
       hechos++;
-      if (err) { mal++; marcar(it, r ? r.errores.length + ' de ' + r.total + ' con error' : err, 'mal', err); }
-      else { bien++; sel[it.id] = false; marcar(it, r.total ? (r.nuevos ? 'Listo: ' + r.nuevos + (r.nuevos === 1 ? ' archivo' : ' archivos') : 'Ya estaba completo') : 'Sin adjuntos', 'ok'); }
-      reporte.push([new Date().toLocaleString(), it.codigo, it.numero, it.titulo, it.vence, err ? 'Con error' : 'Listo', r ? r.nuevos : 0, r ? r.saltados : 0, err]);
+      if (err) { mal++; marcar(it, r ? r.errores.length + ' of ' + r.total + ' failed' : err, 'mal', err); }
+      else { bien++; sel[it.id] = false; marcar(it, r.nota ? 'Kept existing PDF' : !r.total ? SOLO : r.nuevos ? r.separados ? 'Done: ' + r.nuevos + (r.nuevos === 1 ? ' file' : ' files') : 'Done: 1 PDF' + (r.sueltos ? ' + ' + r.sueltos + (r.sueltos === 1 ? ' file' : ' files') : '') : 'Already complete', 'ok', r.nota || (r.sueltos ? 'These are not in the PDF, so they are next to it.' : '')); }
+      reporte.push([new Date().toLocaleString('en-US'), it.codigo, it.numero, it.titulo, it.vence, err ? 'Failed' : 'Done', r ? r.nuevos : 0, r ? r.saltados : 0, err || r.nota]);
     }
-    cabecera(hechos, cola.length); $('datos').textContent = 'Ya puedes cerrar esta pestaña.';
+    cabecera(hechos, cola.length); $('datos').textContent = 'You can close this tab now.';
     corriendo = false; pintar();
-    $('estado').textContent = (parar ? 'Detenido. ' : 'Terminado. ') + bien + (bien === 1 ? ' listo' : ' listos') + (mal ? ', ' + mal + ' con error' : '') + (hechos < cola.length ? ', ' + (cola.length - hechos) + ' sin procesar' : '') + '.';
+    $('estado').textContent = (parar ? 'Stopped. ' : 'Finished. ') + bien + ' done' + (mal ? ', ' + mal + ' failed' : '') + (hechos < cola.length ? ', ' + (cola.length - hechos) + ' not processed' : '') + '.';
   }
+  function opciones(on) { $('opciones').hidden = !on; $('opc').setAttribute('aria-expanded', on); if (on) $('unir').focus(); }
   async function guardarReporte() {
     var f = new Date(), z = function (n) { return ('0' + n).slice(-2); };
-    var nombre = 'reporte ' + f.getFullYear() + '-' + z(f.getMonth() + 1) + '-' + z(f.getDate()) + ' ' + z(f.getHours()) + z(f.getMinutes()) + z(f.getSeconds()) + '.csv';
+    var nombre = 'report ' + f.getFullYear() + '-' + z(f.getMonth() + 1) + '-' + z(f.getDate()) + ' ' + z(f.getHours()) + z(f.getMinutes()) + z(f.getSeconds()) + '.csv';
     try {
-      await guardar(null, modoDescargas ? null : carpeta, nombre, new Blob([aCSV([['Hora', 'Proyecto', 'Número', 'Título', 'Vence', 'Resultado', 'Archivos nuevos', 'Ya existían', 'Detalle']].concat(reporte))], { type: 'text/csv' }));
-      $('estado').textContent = 'Reporte guardado: ' + nombre;
-    } catch (e) { $('estado').textContent = 'No se pudo guardar el reporte: ' + e.message; }
+      await guardar(null, modoDescargas ? null : carpeta, nombre, new Blob([aCSV([['Time', 'Project', 'Number', 'Title', 'Due', 'Result', 'New files', 'Already there', 'Detail']].concat(reporte))], { type: 'text/csv' }));
+      $('estado').textContent = 'Report saved: ' + nombre;
+    } catch (e) { $('estado').textContent = 'Could not save the report: ' + e.message; }
   }
   $('quien').onclick = function () { menu($('menu').hidden); };
   $('buscaquien').oninput = pintarGente;
   $('soloyo').onclick = function () { buscarDe([yo]); };
   $('ver').onclick = function () { buscarDe(borrador.slice()); };
   $('menu').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); menu(false); $('quien').focus(); } };
-  sh.addEventListener('click', function (e) { if (!$('menu').hidden && !e.composedPath().some(function (n) { return n.className === 'quien'; })) menu(false); });
+  $('opc').onclick = function () { opciones($('opciones').hidden); };
+  /* Sin un solo PDF no hay dónde poner las imágenes */
+  $('unir').onchange = function () { $('imagenes').disabled = !$('unir').checked; $('imagenes').checked = $('unir').checked; };
+  $('opciones').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); opciones(false); $('opc').focus(); } };
+  sh.addEventListener('click', function (e) {
+    function dentro(c) { return e.composedPath().some(function (n) { return n.className === c; }); }
+    if (!$('menu').hidden && !dentro('quien')) menu(false);
+    if (!$('opciones').hidden && !dentro('partido')) opciones(false);
+  });
   $('cerrar').onclick = function () { host.style.display = 'none'; };
   $('carpeta').onclick = elegir;
   $('bajar').onclick = descargar;
-  $('parar').onclick = function () { parar = true; $('estado').textContent = 'Terminando el Submittal actual...'; };
+  $('parar').onclick = function () { parar = true; $('estado').textContent = 'Finishing the current submittal...'; };
   $('reporte').onclick = guardarReporte;
   $('proy').onchange = $('buscar').oninput = pintar;
   $('todos').onchange = function () { var on = $('todos').checked; visibles().filter(mio).forEach(function (i) { sel[i.id] = on; }); pintar(); };
@@ -573,7 +688,7 @@
   proyectos(); pintar(); leerGente();
   listar().then(function (l) {
     mios = l;
-    poner(l.slice(), l.length ? 'Marca los que quieras descargar.' : 'No tienes Submittals pendientes.');
+    poner(l.slice(), l.length ? '' : 'You have no pending submittals.');
     setInterval(leerAbierto, 1000);
-  }).catch(function (e) { cargando = false; pintar(); $('cifra').textContent = '\u2013'; $('estado').textContent = e.message; $('estado').className = 's mal'; $('datos').textContent = 'No se pudo leer la lista.'; });
+  }).catch(function (e) { cargando = false; pintar(); $('cifra').textContent = '\u2013'; $('estado').textContent = e.message; $('estado').className = 's mal'; $('datos').textContent = 'Could not read the list.'; });
 })(this);

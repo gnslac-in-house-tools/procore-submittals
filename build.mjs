@@ -15,9 +15,9 @@ const compacto = (r, v) => {
 };
 const favorito = (js) => ('javascript:' + encodeURIComponent(js + '\nvoid 0;')).replaceAll('&', '&amp;').replaceAll("'", '&#39;').replaceAll('"', '&quot;');
 const url = favorito(compacto('./src/cargador.js', version));
-const fija = favorito(compacto('./src/panel.js', version + ' fija'));
+const fija = favorito(compacto('./src/panel.js', version + ' fixed'));
 const html = recursos(leer('./src/instalar.html')
-  .replaceAll('{{URL}}', () => url).replaceAll('{{FIJA}}', () => fija).replaceAll('{{VERSION}}', version));
+  .replaceAll('{{URL}}', () => url).replaceAll('{{FIJA}}', () => fija).replaceAll('{{VERSION}}', version));
 if (/\{\{\w+/.test(html)) throw new Error('Quedó un marcador sin reemplazar en la página');
 // Archivo de favoritos para importar: es la única forma de que un favorito con código tenga ícono.
 const icono = readFileSync(de('./src/recursos/icono.png')).toString('base64');
@@ -26,9 +26,9 @@ const importable = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
 <TITLE>Bookmarks</TITLE>
 <H1>Bookmarks</H1>
 <DL><p>
-    <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Favoritos</H3>
+    <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Favorites</H3>
     <DL><p>
-        <DT><A HREF="${url}" ICON="data:image/png;base64,${icono}">Submittals Procore</A>
+        <DT><A HREF="${url}" ICON="data:image/png;base64,${icono}">Procore Submittals</A>
     </DL><p>
 </DL><p>
 `;
@@ -36,4 +36,6 @@ mkdirSync(de('./dist/'), { recursive: true });
 writeFileSync(de('./dist/submittals-favorito.html'), importable);
 writeFileSync(de('./dist/index.html'), html);
 writeFileSync(de('./dist/panel.js'), compacto('./src/panel.js', version));
+// Aislada: no choca con otras librerías de la página de Procore. El panel la carga al descargar.
+writeFileSync(de('./dist/pdf-lib-1.17.1.js'), `window.gpPDF={};(function(exports,module,define,self){${leer('./src/recursos/pdf-lib-1.17.1.min.js').replace(/\/\/# sourceMappingURL.*/, '')}\n}).call(window.gpPDF);\n`);
 console.log(`${version}: página ${Math.round(html.length / 1024)} KB; favorito ${(url.length / 1024).toFixed(1)} KB`);

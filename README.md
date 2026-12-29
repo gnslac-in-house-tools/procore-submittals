@@ -1,55 +1,66 @@
-# Submittals de Procore
+# Procore Submittals
 
-Un favorito de Edge o Chrome que descarga los Submittals pendientes de tu cuenta de Procore y los ordena en `carpeta\proyecto\número`.
+An Edge or Chrome favorite that downloads the pending submittals in your Procore account, each one as a single PDF, into `folder\project\#number title`.
 
-**Instalar:** https://gnslac-in-house-tools.github.io/procore-submittals/
+**Install:** https://gnslac-in-house-tools.github.io/procore-submittals/
 
-## Instalar
+## Install
 
-1. Muestra la barra de favoritos con `Ctrl + Shift + B`.
-2. Arrastra el botón «Submittals Procore» de la página a la barra.
-3. Abre Procore, inicia sesión y haz clic en el favorito.
+1. Show the favorites bar with `Ctrl + Shift + B`.
+2. Drag the "Procore Submittals" button from the page to the bar.
+3. Open Procore, log in and click the favorite.
 
-### Con el logo, en Edge
+### With the logo, in Edge
 
-Al arrastrarlo sale un mundito gris: el navegador toma el ícono de un sitio y este favorito es código. Para que salga el logo:
+A dragged favorite shows a gray globe, because browsers take the icon from a site and this favorite is code. To get the logo:
 
-1. Descarga [submittals-favorito.html](https://gnslac-in-house-tools.github.io/procore-submittals/submittals-favorito.html) desde la página.
-2. En Edge, presiona `Ctrl + Shift + O`, abre el menú «…» y elige «Importar favoritos».
-3. Elige archivo HTML y selecciona el que descargaste.
-4. Si ya habías arrastrado el botón, borra el del mundito.
+1. Download [submittals-favorito.html](https://gnslac-in-house-tools.github.io/procore-submittals/submittals-favorito.html) from the page.
+2. In Edge, press `Ctrl + Shift + O`, open the "…" menu and choose "Import favorites".
+3. Choose HTML file and select the one you downloaded.
+4. If you had already dragged the button, delete the one with the globe.
 
-Los dos funcionan igual y se actualizan solos. En Chrome el archivo se importa, pero sin logo.
+Both work the same way and update themselves. Chrome can import the file too, but without the logo.
 
-## Qué hace
+## What it does
 
-- Lista los Submittals de «My Open Items», con filtro por proyecto y búsqueda por proyecto, número o título.
-- «Turno de» cambia de tus pendientes a los de una o varias personas de tu empresa, o a los de toda la empresa. Solo incluye los proyectos que ve la cuenta conectada.
-- Si el Submittal abierto en la página no está en tu lista, lo agrega, dice de quién es el turno y permite descargarlo.
-- Descarga todos los adjuntos y crea un resumen en PDF. No es el Cover Sheet oficial.
-- No vuelve a bajar lo que ya está en la carpeta y guarda un reporte en CSV.
+- Lists the submittals in "My Open Items", with a project filter and search by project, number or title.
+- "Waiting on" switches from your pending submittals to those of one or more people in your company, or the whole company. It only covers the projects the signed-in account can see.
+- If the submittal open on the page is not in your list, it adds it, shows who has the turn and lets you download it.
+- Saves one PDF per submittal, named like `#102213-1.0 Wire Mesh Mock UP.pdf`. It contains, in this order:
+  1. Procore's official Cover Sheet.
+  2. The attached PDFs, in Procore's order.
+  3. The images, one per page, at the most common page size of the attached PDFs, with the file name in small text.
+- The arrow next to "Download" has two options, both on by default: "Combine into one PDF" and, only when that is on, "Add images to the PDF". Without images, they are saved next to the PDF. Without combining, the Cover Sheet and every attachment are saved as separate files.
+- Adds a bookmark per file that says whose it is: the original or a reviewer's copy, with company and name.
+- Saves files that cannot be merged (DWG, Excel, Word, ZIP, password-protected PDFs) next to the PDF. PDFs with embedded files are merged and also saved separately.
+- If any attachment fails to download, it does not save the PDF, so an incomplete one never looks finished.
+- Skips a submittal that is already complete, and downloads it again if its attachments changed. It never replaces a PDF that someone edited.
+- Saves a CSV report.
 
-## Qué lee
+Merging removes the validity of digital signatures. Their appearance stays, and the signed original is still in Procore.
 
-Usa tu propia sesión de Procore y solo hace lecturas: no guarda contraseñas y no responde ni modifica Submittals. De tu computadora solo lee la carpeta que elijas. No manda información a otro sitio; de GitHub solo baja el código del panel.
+## What it reads
 
-Usa las mismas peticiones que la página de Procore. Si Procore las cambia, hay que ajustar el código.
+It uses your own Procore session. It does not store passwords, and it never responds to or edits a submittal. Everything is a read, except one request that asks Procore to generate the Cover Sheet PDF, the same one as Export > Cover Sheet > PDF. On your computer it only reads the folder you choose. It sends nothing to other sites; only the tool's code comes from GitHub.
 
-## Actualizar
+It uses the same requests as the Procore page. If Procore changes them, the code needs an update.
 
-Haz push a `main`. GitHub corre las pruebas y, si pasan, publica la página y el panel, y registra la siguiente versión en [Releases](https://github.com/gnslac-in-house-tools/procore-submittals/releases) (v1.1, v1.2…). Si una prueba falla, no se publica nada.
+## Publish
 
-El favorito baja el panel en cada clic, así que nadie tiene que volver a instalarlo. La «versión fija» del instalador es el respaldo y no se actualiza.
+Push to `main`. GitHub runs the tests and, if they pass, publishes the page and the panel and records the next version in [Releases](https://github.com/gnslac-in-house-tools/procore-submittals/releases) (v1.1, v1.2…). If a test fails, nothing is published.
 
-Para pasar a la versión 2, crea la etiqueta `v2.0` en el último commit publicado; el siguiente push será v2.1.
+The favorite downloads the panel on every click, so nobody has to install it again. The "fixed version" on the page is the backup. Its panel does not update, but it still loads the PDF library from the site.
 
-## Desarrollo
+To move to version 2, create the tag `v2.0` on the last published commit; the next push will be v2.1.
+
+## Development
 
 ```bash
-node --test test/*.cjs   # pruebas
-node build.mjs           # genera dist/ (página y panel) para revisarlo
+node --test test/*.cjs   # tests
+node build.mjs           # creates dist/ (page, panel and PDF library)
 ```
 
-- `src/panel.js`: el panel.
-- `src/cargador.js`: el favorito. Si cambia, cada persona debe volver a arrastrarlo.
-- `src/instalar.html`: la página de instalación. También genera `submittals-favorito.html`, que se importa en Edge para que el favorito tenga ícono. En Chrome se importa sin él.
+- `src/panel.js`: the panel.
+- `src/cargador.js`: the favorite. If it changes, people who already have it keep the old one until they drag it again.
+- `src/instalar.html`: the install page. It also creates `submittals-favorito.html`, which Edge imports to give the favorite an icon.
+- `src/recursos/pdf-lib-1.17.1.min.js`: [pdf-lib](https://pdf-lib.js.org) (MIT), used to merge the PDFs. The panel loads it on the first download.
