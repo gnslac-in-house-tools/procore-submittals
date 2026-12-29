@@ -12,8 +12,27 @@
     return m ? { numero: m[1].trim(), titulo: m[2].trim() } : { numero: String(texto || '').replace(/^#/, '').trim(), titulo: '' };
   }
   function idsDeRuta(ruta) {
-    var m = String(ruta || '').match(/\/(\d+)\/project\/submittal_logs\/(\d+)/);
+    var m = String(ruta || '').match(/\/(\d+)\/(?:project\/submittal_logs|tools\/submittals)\/(\d+)/);
     return m ? { proyecto: m[1], id: m[2] } : null;
+  }
+  function coincide(i, texto) {
+    var donde = [i.codigo, i.proyectoNombre, i.numero, i.titulo].join(' ').toLowerCase();
+    return String(texto || '').toLowerCase().split(/\s+/).every(function (p) { return donde.indexOf(p) >= 0; });
+  }
+  /* Submittal abierto en la página que no está en «My Open Items» porque el turno es de otra persona */
+  function submittalAbierto(ids, s, proyectoNombre) {
+    var f = String(s.due_date || '').match(/^\d\d(\d\d)-(\d\d)-(\d\d)/);
+    return {
+      id: ids.id, proyecto: ids.proyecto, proyectoNombre: proyectoNombre, codigo: codigoProyecto(proyectoNombre),
+      numero: (s.formatted_number || s.number || '') + '.' + (s.revision || 0), titulo: String(s.title || '').trim(),
+      estado: s.status && s.status.name || '', vence: f ? f[2] + '/' + f[3] + '/' + f[1] : '',
+      abierto: true, turno: (s.ball_in_court || []).map(function (b) { return b.name; })
+    };
+  }
+  function textoTurno(turno) {
+    if (!turno.length) return 'Fuera de tus pendientes. Nadie tiene el turno.';
+    var mas = turno.length - 2;
+    return 'Fuera de tus pendientes. Turno de: ' + turno.slice(0, 2).join(', ') + (mas > 0 ? ' y ' + mas + ' más' : '');
   }
   function nombreSeguro(nombre, max) {
     max = max || 120;
@@ -156,7 +175,7 @@
     return b;
   }
 
-  var puras = { codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, partirLineas: partirLineas, crearPDF: crearPDF, bloquesPortada: bloquesPortada };
+  var puras = { codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, partirLineas: partirLineas, crearPDF: crearPDF, bloquesPortada: bloquesPortada };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puras; return; }
 
   /* ---------- Procore (solo GET) ---------- */
@@ -286,7 +305,7 @@
     table{width:100%;border-collapse:collapse}th{position:sticky;top:0;z-index:1;background:var(--panel);text-align:left;font-weight:400;font-size:13px;color:var(--tinta2);padding:12px 8px;box-shadow:0 1px 0 var(--linea)}
     td{padding:11px 8px;vertical-align:top}tr+tr td{border-top:1px solid var(--linea)}tbody tr:hover{background:var(--pasar)}
     th:first-child,td:first-child{padding-left:20px;width:46px}th:last-child,td:last-child{padding-right:20px;width:178px}
-    .n{white-space:nowrap;font-variant-numeric:tabular-nums}td.g{color:var(--tinta2)}td.tarde{color:var(--ojo)}td.tarde small{display:block;font-size:12px}
+    .n{white-space:nowrap;font-variant-numeric:tabular-nums}td.g{color:var(--tinta2)}small.fuera{display:block;font-size:12px;color:var(--tinta2)}td.tarde{color:var(--ojo)}td.tarde small{display:block;font-size:12px}
     input[type=checkbox]{width:17px;height:17px;margin:1px 0 0;accent-color:var(--tinta)}
     .e.ok span,.e.mal span{margin:-2px 0}.e span{display:inline-flex;align-items:center;gap:7px;border-radius:14px;padding:2px 10px;font-size:13px;color:var(--tinta2)}.e span::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
     .e.t span,.e.va span{padding:0}.e.t span::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}.e.va span{color:var(--tinta)}.e.va span::before{background:#f47230}.e.ok span{color:var(--bien);background:var(--bien2)}.e.mal span{color:var(--mal);background:var(--mal2)}
@@ -300,7 +319,7 @@
     <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
     <section class="luz"><div><div class="cifra"><span id="cifra">&ndash;</span><small id="unidad">pendientes</small></div><p class="datos" id="datos">Leyendo Procore</p></div>
       <div class="destino"><span id="ruta">Elige dónde guardar los archivos.</span><button id="carpeta">Elegir carpeta</button></div><div class="barra" id="barra" hidden><i></i></div></section>
-    <div class="filtros"><select id="proy" aria-label="Proyecto"></select><input type="search" id="buscar" placeholder="Buscar número o título" aria-label="Buscar"></div>
+    <div class="filtros"><select id="proy" aria-label="Proyecto"></select><input type="search" id="buscar" placeholder="Buscar proyecto, número o título" aria-label="Buscar"></div>
     <div class="l"><table><thead><tr><th><input type="checkbox" id="todos" aria-label="Seleccionar todos"></th><th>Proyecto</th><th>Número</th><th>Título</th><th>Vence</th><th>Descarga</th></tr></thead><tbody id="filas"></tbody></table><div class="vacio" id="vacio" hidden>Ningún Submittal coincide con la búsqueda.</div></div>
     <details><summary>Qué lee esta herramienta</summary><p>De tu computadora, solo la carpeta que elijas, para ver qué archivos ya existen. No lee el correo, el Excel ni otras carpetas.</p><p>Tampoco manda información a otro sitio: todo va de Procore a tu carpeta. De GitHub solo baja el código de este panel, para mantenerlo al día.</p></details>
     <footer><span class="s" id="estado" role="status">Cargando la lista...</span><button id="reporte" disabled>Guardar reporte</button><button id="parar" hidden>Detener</button><button class="m" id="bajar" disabled>Descargar</button></footer>
@@ -309,8 +328,35 @@
   var items = [], sel = {}, avance = {}, reporte = [], corriendo = false, parar = false;
 
   function visibles() {
-    var p = $('proy').value, t = $('buscar').value.trim().toLowerCase();
-    return items.filter(function (i) { return (!p || i.codigo === p) && (!t || (i.numero + ' ' + i.titulo).toLowerCase().indexOf(t) >= 0); });
+    var p = $('proy').value, t = $('buscar').value.trim();
+    return items.filter(function (i) { return (!p || i.codigo === p) && coincide(i, t); });
+  }
+  function mio(i) { return !i.abierto; }
+  function proyectos() {
+    var c = {}, antes = $('proy').value;
+    items.forEach(function (i) { c[i.codigo] = (c[i.codigo] || 0) + 1; });
+    $('proy').textContent = '';
+    $('proy').add(new Option('Todos los proyectos', ''));
+    Object.keys(c).sort().forEach(function (k) { $('proy').add(new Option(k + ' (' + c[k] + ')', k)); });
+    $('proy').value = c[antes] ? antes : '';
+  }
+  /* Procore cambia de página sin recargar: se revisa la dirección cada segundo */
+  var vista = null;
+  async function leerAbierto() {
+    if (corriendo || vista === location.pathname) return;
+    var ruta = vista = location.pathname, ids = idsDeRuta(ruta), nuevo = null, error = '';
+    if (ids && !items.some(function (i) { return i.id === ids.id; })) {
+      try {
+        var d = await Promise.all([leerJSON('/rest/v1.1/projects/' + ids.proyecto + '/submittals/' + ids.id), leerJSON('/rest/v1.0/projects/' + ids.proyecto + '?company_id=' + EMPRESA)]);
+        nuevo = submittalAbierto(ids, d[0], d[1].name);
+      } catch (e) { error = e.message; }
+      if (corriendo) { vista = null; return; }
+      if (ruta !== location.pathname) return;
+    }
+    items = items.filter(function (i) { return mio(i) || sel[i.id] || avance[i.id] || ids && i.id === ids.id; });
+    if (nuevo) items.unshift(nuevo);
+    proyectos(); pintar();
+    if (error) $('estado').textContent = 'No se pudo leer el Submittal abierto: ' + error;
   }
   function celda(tr, texto, clase) { var td = tr.insertCell(); td.textContent = texto; if (clase) td.className = clase; return td; }
   function pintar() {
@@ -323,7 +369,8 @@
       ch.setAttribute('aria-label', i.codigo + ' ' + i.numero);
       ch.onchange = function () { sel[i.id] = ch.checked; botones(); };
       tr.insertCell().appendChild(ch);
-      celda(tr, i.codigo, 'n'); celda(tr, i.numero, 'n'); celda(tr, i.titulo);
+      celda(tr, i.codigo, 'n'); celda(tr, i.numero, 'n'); var ti = celda(tr, i.titulo);
+      if (i.abierto) { var q = ti.appendChild(document.createElement('small')); q.className = 'fuera'; q.textContent = textoTurno(i.turno); q.title = i.turno.join(', '); }
       var fv = celda(tr, i.vence, 'n g');
       if (diasPara(i.vence, new Date()) < 0) { fv.className = 'n tarde'; fv.appendChild(document.createElement('small')).textContent = 'Vencido'; }
       var a = avance[i.id] || { t: 'Pendiente', c: 't' };
@@ -333,7 +380,7 @@
     botones();
   }
   function botones() {
-    var n = items.filter(function (i) { return sel[i.id]; }).length, v = visibles();
+    var n = items.filter(function (i) { return sel[i.id]; }).length, v = visibles().filter(mio);
     $('bajar').textContent = n ? 'Descargar ' + n : 'Descargar';
     $('bajar').disabled = corriendo || !n;
     $('bajar').hidden = corriendo; $('parar').hidden = !corriendo;
@@ -346,8 +393,8 @@
   function cabecera(k, n) {
     $('barra').hidden = !n;
     if (n) { $('cifra').textContent = k; $('unidad').textContent = 'de ' + n + (n === 1 ? ' listo' : ' listos'); $('datos').textContent = 'No cierres esta pestaña mientras descarga.'; $('barra').firstChild.style.transform = 'scaleX(' + k / n + ')'; return; }
-    var r = contarFechas(items, new Date());
-    $('cifra').textContent = items.length; $('unidad').textContent = items.length === 1 ? 'pendiente' : 'pendientes';
+    var r = contarFechas(items.filter(mio), new Date()), total = items.filter(mio).length;
+    $('cifra').textContent = total; $('unidad').textContent = total === 1 ? 'pendiente' : 'pendientes';
     $('datos').innerHTML = '<b>' + r.vencidos + '</b> ' + (r.vencidos === 1 ? 'vencido' : 'vencidos') + ' &middot; <b>' + r.semana + '</b> ' + (r.semana === 1 ? 'vence' : 'vencen') + ' en 7 días';
   }
   async function elegir() {
@@ -398,16 +445,13 @@
   $('parar').onclick = function () { parar = true; $('estado').textContent = 'Terminando el Submittal actual...'; };
   $('reporte').onclick = guardarReporte;
   $('proy').onchange = $('buscar').oninput = pintar;
-  $('todos').onchange = function () { var on = $('todos').checked; visibles().forEach(function (i) { sel[i.id] = on; }); pintar(); };
+  $('todos').onchange = function () { var on = $('todos').checked; visibles().filter(mio).forEach(function (i) { sel[i.id] = on; }); pintar(); };
   window.addEventListener('beforeunload', function (e) { if (corriendo) { e.preventDefault(); e.returnValue = ''; } });
 
   listar().then(function (l) {
     items = l;
-    var c = {};
-    l.forEach(function (i) { c[i.codigo] = (c[i.codigo] || 0) + 1; });
-    $('proy').add(new Option('Todos los proyectos', ''));
-    Object.keys(c).sort().forEach(function (k) { $('proy').add(new Option(k + ' (' + c[k] + ')', k)); });
-    pintar(); cabecera();
+    proyectos(); pintar(); cabecera();
     $('estado').textContent = l.length ? 'Marca los que quieras descargar.' : 'No tienes Submittals pendientes.';
+    leerAbierto(); setInterval(leerAbierto, 1000);
   }).catch(function (e) { $('estado').textContent = e.message; $('estado').className = 's mal'; $('datos').textContent = 'No se pudo leer la lista.'; });
 })(this);

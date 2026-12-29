@@ -52,3 +52,24 @@ t('el favorito carga el panel una vez, sin mandar la página de origen, y luego 
   o.panel = { style: { display: '' } }; o.clic(); a.equal(o.panel.style.display, 'none'); a.equal(o.agregados.length, 2);
   const f = correr('ejemplo.com'); f.clic(); a.equal(f.agregados.length, 0); a.equal(f.avisos.length, 1);
 });
+t('la búsqueda encuentra por proyecto, número o título', () => {
+  const i = { codigo: 'ABC180', proyectoNombre: 'ABC180 - Site_Shell_Room Construction', numero: '467.1', titulo: 'Guard Shack' };
+  ['180', 'abc180', ' shell_room ', '467', 'guard', 'abc180 guard', ''].forEach((x) => a.ok(p.coincide(i, x), x));
+  ['181', 'abc180 louver'].forEach((x) => a.ok(!p.coincide(i, x), x));
+});
+t('reconoce el Submittal abierto con la dirección nueva de Procore', () => {
+  a.deepEqual(p.idsDeRuta('/webclients/host/companies/9/projects/11/tools/submittals/22'), { proyecto: '11', id: '22' });
+  a.equal(p.idsDeRuta('/webclients/host/companies/9/projects/11/tools/submittals'), null);
+  a.equal(p.idsDeRuta('/webclients/host/companies/9/projects/11/tools/rfis/22'), null);
+});
+t('arma el Submittal abierto con el mismo formato de la lista y dice de quién es el turno', () => {
+  const s = { formatted_number: '072100-A-1', number: '1', revision: '0', title: ' Aislante ', due_date: '2026-12-24', status: { name: 'Open' }, ball_in_court: [{ name: 'Ana' }, { name: 'Luis' }, { name: 'Eva' }] };
+  a.deepEqual(p.submittalAbierto({ proyecto: '11', id: '22' }, s, 'ABC500 - Obra'), { id: '22', proyecto: '11', proyectoNombre: 'ABC500 - Obra', codigo: 'ABC500', numero: '072100-A-1.0', titulo: 'Aislante', estado: 'Open', vence: '12/24/26', abierto: true, turno: ['Ana', 'Luis', 'Eva'] });
+  const v = p.submittalAbierto({ proyecto: '11', id: '22' }, { number: '7', revision: null, title: null, due_date: null }, '');
+  a.equal(v.numero, '7.0'); a.equal(v.vence, ''); a.deepEqual(v.turno, []);
+});
+t('texto del turno', () => {
+  a.equal(p.textoTurno([]), 'Fuera de tus pendientes. Nadie tiene el turno.');
+  a.equal(p.textoTurno(['Ana', 'Luis']), 'Fuera de tus pendientes. Turno de: Ana, Luis');
+  a.equal(p.textoTurno(['Ana', 'Luis', 'Eva', 'Leo']), 'Fuera de tus pendientes. Turno de: Ana, Luis y 2 más');
+});
