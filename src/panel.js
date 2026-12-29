@@ -305,7 +305,7 @@
       --canvas:light-dark(#eceeed,#0d0f0e);--panel:light-dark(#fff,#1b1c1d);--hundido:light-dark(#f6f7f6,#141616);
       --tinta:light-dark(#141716,#f2f3f2);--tinta2:light-dark(#565c5a,#b0b4b3);--sobre:light-dark(#fff,#101211);
       --linea:light-dark(rgba(16,20,18,.1),rgba(255,255,255,.09));--borde:light-dark(rgba(16,20,18,.5),rgba(255,255,255,.42));--pasar:light-dark(rgba(16,20,18,.05),rgba(255,255,255,.06));
-      --bien:light-dark(#1e7b34,#62ce6e);--bien2:light-dark(#e6f3e9,rgba(98,206,110,.14));--mal:light-dark(#b3261e,#ff7a73);--mal2:light-dark(#fbe9e7,rgba(216,39,31,.18));--ojo:light-dark(#a04a08,#f39a4a);--hueso:light-dark(#e6e9e7,#292b2c);--brillo:light-dark(#f7f8f7,#414445)}
+      --bien:light-dark(#1e7b34,#62ce6e);--bien2:light-dark(#e6f3e9,rgba(98,206,110,.14));--mal:light-dark(#b3261e,#ff7a73);--mal2:light-dark(#fbe9e7,rgba(216,39,31,.18));--ojo:light-dark(#a04a08,#f39a4a);--hueso:light-dark(#dfe3e1,#27292a);--brillo:light-dark(#f8faf9,#5a5e60)}
     *{box-sizing:border-box}[hidden]{display:none!important}
     .p{position:fixed;inset:0 0 0 auto;width:min(800px,100vw);z-index:2147483000;background:var(--canvas);color:var(--tinta);font:400 14px/1.45 Outfit,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;gap:10px;padding:14px;box-shadow:-18px 0 50px rgba(0,0,0,.22)}
     header{display:flex;align-items:center;gap:10px;padding:0 4px}.marca{width:34px;height:34px;border-radius:11px;background:var(--panel);display:grid;place-items:center;box-shadow:0 0 0 1px var(--linea)}.marca svg{width:22px;height:22px}
@@ -339,10 +339,10 @@
     .menu{position:absolute;z-index:5;top:46px;left:0;width:300px;padding:10px;display:grid;gap:8px;background:var(--panel);border-radius:22px;box-shadow:0 0 0 1px var(--linea),0 18px 44px rgba(0,0,0,.3)}.menu input[type=search]{width:100%}
     .gente{max-height:min(320px,45vh);overflow:auto}.gente label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;cursor:pointer}.gente label:hover{background:var(--pasar)}.gente label.corte{border-bottom:1px solid var(--linea);border-radius:12px 12px 0 0;margin-bottom:4px}.gente p{margin:0;padding:8px 10px;color:var(--tinta2)}.gente input{margin:0;flex:none}
     .pie{display:flex;justify-content:space-between;gap:8px}
-    .hueso{display:block;height:12px;border-radius:6px;background:linear-gradient(100deg,var(--hueso) 35%,var(--brillo) 50%,var(--hueso) 65%) 100% 0/300% 100%;animation:brillo 1.5s linear infinite}.cifra .hueso{width:72px;height:50px;margin:3px 0 4px;border-radius:14px}.datos .hueso{width:170px;margin:4px 0}tr.carga:hover{background:none}tr.carga td{padding-top:17px;padding-bottom:17px}
-    @keyframes brillo{to{background-position:0 0}}
+    .hueso{display:block;height:12px;border-radius:6px;background:linear-gradient(100deg,var(--hueso) 30%,var(--brillo) 50%,var(--hueso) 70%) 100% 0/300% 100%;animation:brillo 1.8s ease-in-out infinite;animation-delay:calc(var(--n,0)*.11s - 1.8s)}.cifra .hueso{width:72px;height:50px;margin:3px 0 4px;border-radius:14px}.datos .hueso{width:170px;margin:4px 0}tr.carga:hover{background:none}tr.carga td{padding-top:17px;padding-bottom:17px}
+    @keyframes brillo{to{background-position:0 0}}@keyframes pulso{50%{opacity:.35}}
     @media(max-width:620px){.filtros{flex-wrap:wrap}.destino{justify-items:start;text-align:left}footer{flex-wrap:wrap}.s{flex-basis:100%}}
-    @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+    @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.hueso{background:light-dark(#d3d8d5,#3b3e40);animation:pulso 2s ease-in-out infinite!important;animation-delay:calc(var(--n,0)*.14s - 2s)!important}}
   </style>
   <div class="p" role="dialog" aria-label="Descarga de Submittals">
     <header><span class="marca">${MARCA}</span><h1>Submittals <small>{{VERSION}}</small></h1><span class="gensler" role="img" aria-label="Gensler"></span><button class="x" id="cerrar" aria-label="Cerrar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>
@@ -368,7 +368,7 @@
     var tb = $('filas'), anchos = ['17px', '52px', '74px', '', '58px', '76px'];
     tb.textContent = '';
     for (var n = 0; n < 9; n++) {
-      var tr = tb.insertRow(); tr.className = 'carga'; tr.setAttribute('aria-hidden', 'true');
+      var tr = tb.insertRow(); tr.className = 'carga'; tr.style.setProperty('--n', n + 1); tr.setAttribute('aria-hidden', 'true');
       anchos.forEach(function (w) { hueso(tr.insertCell(), w || [230, 170, 250, 200][n % 4] + 'px'); });
     }
     $('vacio').hidden = true; hueso($('cifra')); $('unidad').textContent = ''; hueso($('datos'));
