@@ -283,7 +283,7 @@
     var iguales = mismas.filter(function (f) { return sinCeros(f.revision || '0') === rev; });
     var f = iguales.filter(function (x) { return plano(x.titulo) === tit; })[0] || iguales[0];
     if (!f) return { estado: 'no', texto: mismas.length ? 'No row for this revision; Excel has ' + (mismas[0].revision || '0') : 'No row' };
-    return { estado: !f.comentario ? 'falta' : /attachment downloaded/i.test(f.comentario) ? 'hecho' : 'otro', texto: f.comentario || 'No comment', responsable: f.responsable, fila: f.fila, celda: f.celda, edificio: f.edificio, numero: f.numero, revision: f.revision || '0' };
+    return { estado: !f.comentario ? 'falta' : /attachment downloaded|^tbr\b/i.test(f.comentario) ? 'hecho' : 'otro', texto: f.comentario || 'No comment', responsable: f.responsable, fila: f.fila, celda: f.celda, edificio: f.edificio, numero: f.numero, revision: f.revision || '0' };
   }
   /* Estado de cada Submittal en el Excel. Solo se proponen celdas vacías de lo ya descargado. */
   var ANOTAR = 'Attachment downloaded';
@@ -292,7 +292,7 @@
     pegar: ['Downloaded, not logged yet', 'Their cell is empty. Paste the text, then connect the Excel file again to confirm.'],
     otro: ['Not logged: the cell says something else', 'This tool does not suggest changing what someone wrote.'],
     bajar: ['Not downloaded yet', 'Their cell is empty and they have not been fully downloaded in this session.'],
-    hecho: ['Already logged', 'Excel says "Attachment downloaded".']
+    hecho: ['Already logged', 'Excel says "Attachment downloaded" or "TBR".']
   };
   function estadoExcel(i, listo) { return { no: 'sinfila', otro: 'otro', hecho: 'hecho' }[i.log.estado] || (listo ? 'pegar' : 'bajar'); }
   function resumenExcel(items, listos) {

@@ -89,7 +89,9 @@ t('cruza Procore con el Excel', () => {
   const c = (codigo, numero, filas, titulo = 'T') => p.cruzar({ codigo, numero, titulo }, filas);
   a.equal(c('ABC150', '054000-1.2', [F('ABC150', '054000-1', '2', '')]).estado, 'falta');
   a.equal(c('ABC100', '079500-1.0', [F('XYZ100', '079500-1', '0', 'Attachment downloaded - Ask')]).estado, 'hecho');
-  a.equal(c('ABC111', '142413-02.01', [F('ABC111', '142413-02', '1', 'TBR')]).estado, 'otro');
+  /* El equipo cambia «Attachment downloaded» por «TBR» en el siguiente paso: ya se descargó */
+  a.equal(c('ABC100', '079500-1.0', [F('ABC100', '079500-1', '0', 'TBR')]).estado, 'hecho'); a.equal(c('ABC100', '079500-1.0', [F('ABC100', '079500-1', '0', 'TBRX pending')]).estado, 'otro');
+  a.equal(c('ABC111', '142413-02.01', [F('ABC111', '142413-02', '1', 'CAB')]).estado, 'otro');
   a.equal(c('ABC150', '91.0', [F('ABC150', '91', '0', '', 'T', 'RFI')]).estado, 'no');
   a.deepEqual(c('ABC150', '054000-1.3', [F('ABC150', '054000-1', '2', '')]), { estado: 'no', texto: 'No row for this revision; Excel has 2' });
   a.equal(c('ABC079', '1.0', [F('ABC079TI', '1', '0', '', 'Otro')]).estado, 'no');
