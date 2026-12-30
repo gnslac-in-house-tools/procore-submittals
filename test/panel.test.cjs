@@ -6,6 +6,19 @@ t('código de proyecto', () => {
   a.equal(p.codigoProyecto('ABC112-Site_Shell_Room Construction'), 'ABC112');
   a.equal(p.codigoProyecto('ABC070 Otro Nombre'), 'ABC070');
 });
+t('proyecto sin código de letras y números: se usa su nombre, para no juntar dos distintos', () => {
+  a.equal(p.codigoProyecto('Hotel Norte'), 'Hotel Norte');
+  a.equal(p.codigoProyecto('24-001 Hospital'), '24-001 Hospital');
+  a.equal(p.codigoProyecto('  Torre   Reforma Fase 2 Interiores y Fachada '), 'Torre Reforma Fase 2 Interi\u2026');
+  a.equal(p.codigoProyecto(''), 'NO-PROJECT');
+});
+t('empresa de la página abierta en Procore', () => {
+  a.equal(p.empresaDeRuta('/1234567890/company/home/my_open_items'), '1234567890');
+  a.equal(p.empresaDeRuta('/webclients/host/companies/1234/tools/opentasks'), '1234');
+  a.equal(p.empresaDeRuta('/webclients/host/companies/9/projects/11/tools/submittals/22'), '9');
+  a.equal(p.empresaDeRuta('/11/project/submittal_logs/22'), '');
+  a.equal(p.empresaDeRuta('/11/company'), '11'); a.equal(p.empresaDeRuta(''), '');
+});
 t('número y título', () => {
   a.deepEqual(p.partirDetalle('#054000-1.2: Cold-Formed: Grid C'), { numero: '054000-1.2', titulo: 'Cold-Formed: Grid C' });
 });
@@ -50,10 +63,56 @@ t('el favorito carga el panel una vez, sin mandar la página de origen, y luego 
   o.panel = { style: { display: '' } }; o.clic(); a.equal(o.panel.style.display, 'none'); a.equal(o.agregados.length, 2);
   const f = correr('ejemplo.com'); f.clic(); a.equal(f.agregados.length, 0); a.equal(f.avisos.length, 1);
 });
+/* Excel mínimo de prueba, con datos inventados */
+function zip(partes) {
+  const z = require('node:zlib'), loc = [], cen = []; let pos = 0;
+  Object.entries(partes).forEach(([n, t], i) => {
+    const nom = Buffer.from(n), crudo = Buffer.from(t), dat = i % 2 ? crudo : z.deflateRawSync(crudo), h = Buffer.alloc(30), c = Buffer.alloc(46);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(i % 2 ? 0 : 8, 8); h.writeUInt32LE(dat.length, 18); h.writeUInt16LE(nom.length, 26);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(i % 2 ? 0 : 8, 10); c.writeUInt32LE(dat.length, 20); c.writeUInt16LE(nom.length, 28); c.writeUInt32LE(pos, 42);
+    loc.push(h, nom, dat); cen.push(c, nom); pos += 30 + nom.length + dat.length;
+  });
+  const dir = Buffer.concat(cen), f = Buffer.alloc(22);
+  f.writeUInt32LE(0x06054b50, 0); f.writeUInt16LE(Object.keys(partes).length, 10); f.writeUInt32LE(dir.length, 12); f.writeUInt32LE(pos, 16);
+  const b = Buffer.concat([...loc, dir, f]); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+}
+t('lee la tabla del Excel aunque no empiece en la fila 1', async () => {
+  const txt = ['Building', '#', 'Rev.', 'Type', 'Title', 'Responsible', 'Comments', 'XYZ100', '054000-1', 'SUBMITTAL', 'Marcos &amp; más', 'Persona'];
+  const s = (c, i) => `<c r="${c}" t="s"><v>${txt.indexOf(i)}</v></c>`;
+  const hoja = `<sheetData><row r="1">${s('A1', 'Persona')}</row><row r="7">${s('A7', 'Building') + s('B7', '#') + s('C7', 'Rev.') + s('D7', 'Type') + s('E7', 'Title') + s('F7', 'Responsible') + s('G7', 'Comments')}</row><row r="8">${s('A8', 'XYZ100') + s('B8', '054000-1')}<c r="C8"><v>2</v></c>${s('D8', 'SUBMITTAL') + s('E8', 'Marcos &amp; más') + s('F8', 'Persona')}<c r="G8" s="3"/></row></sheetData>`;
+  const r = await p.leerLog(zip({ 'xl/workbook.xml': '<sheets><sheet name="Otra" sheetId="1" r:id="rId1"/><sheet name="LOG" sheetId="2" r:id="rId2"/></sheets>', 'xl/_rels/workbook.xml.rels': '<Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/>', 'xl/sharedStrings.xml': txt.map((x) => `<si><r><t>${x}</t></r></si>`).join(''), 'xl/worksheets/sheet1.xml': '<sheetData/>', 'xl/worksheets/sheet2.xml': hoja }));
+  a.deepEqual(r, { hoja: 'LOG', filas: [{ fila: 8, celda: 'G8', edificio: 'XYZ100', numero: '054000-1', revision: '2', tipo: 'SUBMITTAL', titulo: 'Marcos & más', responsable: 'Persona', comentario: '' }] });
+  await a.rejects(p.leerLog(new ArrayBuffer(40)), /no password/);
+});
+t('cruza Procore con el Excel', () => {
+  const F = (edificio, numero, revision, comentario, titulo = 'T', tipo = 'SUBMITTAL') => ({ edificio, numero, revision, comentario, titulo, tipo, responsable: '', fila: 1 });
+  const c = (codigo, numero, filas, titulo = 'T') => p.cruzar({ codigo, numero, titulo }, filas);
+  a.equal(c('ABC150', '054000-1.2', [F('ABC150', '054000-1', '2', '')]).estado, 'falta');
+  a.equal(c('ABC100', '079500-1.0', [F('XYZ100', '079500-1', '0', 'Attachment downloaded - Ask')]).estado, 'hecho');
+  a.equal(c('ABC111', '142413-02.01', [F('ABC111', '142413-02', '1', 'TBR')]).estado, 'otro');
+  a.equal(c('ABC150', '91.0', [F('ABC150', '91', '0', '', 'T', 'RFI')]).estado, 'no');
+  a.deepEqual(c('ABC150', '054000-1.3', [F('ABC150', '054000-1', '2', '')]), { estado: 'no', texto: 'No row for this revision; Excel has 2' });
+  a.equal(c('ABC079', '1.0', [F('ABC079TI', '1', '0', '', 'Otro')]).estado, 'no');
+  a.equal(c('ABC079', '1.0', [F('ABC079TI', '1', '0', '')]).estado, 'falta');
+  /* Otras letras y el mismo número: solo si también coincide el título, y sin dos candidatos. */
+  a.equal(c('ABC100', '1.0', [F('XYZ100', '1', '0', '', 'Otro')]).estado, 'no');
+  a.equal(c('ABC100', '1.0', [F('XYZ100', '1', '0', ''), F('QRS100', '1', '0', '')]).estado, 'no');
+  a.equal(c('ABC100', '1.0', [F('XYZ100', '1', '0', ''), F('ABC100', '1', '0', 'TBR', 'Otro')]).texto, 'TBR');
+  a.equal(c('Hotel Norte', '1.0', [F('XYZ100', '1', '0', '')]).estado, 'no');
+});
+t('estado en el Excel: cada Submittal cae en un grupo y solo se proponen celdas vacías ya descargadas', () => {
+  const i = (id, estado, fila) => ({ id, codigo: 'ABC1', numero: '1.0', titulo: 't', log: { estado, fila, celda: fila && 'L' + fila, texto: '' } });
+  const r = p.resumenExcel([i(1, 'falta', 41), i(2, 'no'), i(3, 'otro', 39), i(4, 'hecho', 5), i(5, 'falta', 9), i(6, 'falta', 7)], { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1 });
+  a.deepEqual(Object.fromEntries(Object.entries(r.grupos).map(([k, v]) => [k, v.map((x) => x.id)])), { sinfila: [2], pegar: [5, 1], otro: [3], bajar: [6], hecho: [4] });
+  a.deepEqual(r.celdas, ['L9,L41']);
+  const L = Array.from({ length: 120 }, (_, k) => i(k + 1, 'falta', k + 100)), g = p.resumenExcel(L, Object.fromEntries(L.map((x) => [x.id, 1]))).celdas;
+  a.ok(g.length > 1 && g.every((x) => x.length <= 250)); a.equal(g.join(',').split(',').length, 120);
+});
+
 /* ---------- PDF único ---------- */
 t('nombre de carpeta y PDF', () => {
-  a.equal(p.nombreSubmittal({ numero: '102213-1.0', titulo: 'Wire Mesh Mock UP' }), '#102213-1.0 Wire Mesh Mock UP');
-  a.equal(p.nombreSubmittal({ numero: '1.0', titulo: 'A/B: "C"' }), '#1.0 A-B- -C-');
+  a.equal(p.nombreSubmittal({ numero: '102213-1.0', titulo: 'Wire Mesh Mock UP' }), '#102213-1 Revision 0 Wire Mesh Mock UP'); a.equal(p.nombreSubmittal({ numero: '284611.25-7.12', titulo: 'x' }), '#284611.25-7 Revision 12 x'); a.equal(p.nombreSubmittal({ numero: '055113-3B', titulo: 'x' }), '#055113-3B x');
+  a.equal(p.nombreSubmittal({ numero: '1.0', titulo: 'A/B: "C"' }), '#1 Revision 0 A-B- -C-');
   a.ok(p.nombreSubmittal({ numero: '1.0', titulo: 'x'.repeat(200) }).length <= 80);
 });
 /* JPG mínimo: pdf-lib solo lee el encabezado para saber el tamaño */
@@ -192,3 +251,89 @@ t('nombre de la selección de personas', () => {
   a.equal(p.nombreSeleccion([2], 1, g, 'Estudio'), 'Luis Mora'); a.equal(p.nombreSeleccion([1, 2], 1, g, 'Estudio'), '2 people');
   a.equal(p.nombreSeleccion(['*'], 1, g, 'Estudio'), 'Everyone at Estudio');
 });
+
+/* ---------- Carpetas de los proyectos (datos inventados) ---------- */
+const R1 = '\\\\srv\\Projects\\02\\02.0001.000\\Documentation\\6S - Submittals', R2 = '\\\\srv\\Projects\\02\\02.0002.000\\Documentation\\6S - Submittals', R3 = R2 + '\\ABC081';
+const LISTA = [{ codigos: ['ABC110', 'XYZ110'], ruta: R1 }, { codigos: ['ABC079TI'], ruta: R2 }, { codigos: ['ABC081'], ruta: R3 }];
+/* Imita las carpetas del navegador: un objeto es carpeta, un texto es archivo */
+const falla = (n) => Object.assign(new Error(n), { name: n });
+const dir = (arbol, name = 'raiz') => ({
+  kind: 'directory', name, arbol,
+  async getDirectoryHandle(n, o) { if (!(n in arbol)) { if (!o?.create) throw falla('NotFoundError'); arbol[n] = {}; } if (typeof arbol[n] === 'string') throw falla('TypeMismatchError'); return dir(arbol[n], n); },
+  async *entries() { for (const n of Object.keys(arbol)) yield [n, { kind: typeof arbol[n] === 'string' ? 'file' : 'directory' }]; }
+});
+t('lista de carpetas: acepta la salida de los accesos directos y el formato simple', () => {
+  const crudo = `ABC079TI - 002.0002.000 - SUBM -> \\\\SRV\\PROJECTS | 02\\02.0002.000 | ${R2} | \\\\srv\\Projects | 02 (\\\\srv\\Projects) | \\\\srv\\Projects\\02\\02.9999.200`;
+  a.deepEqual(p.leerLista(`${crudo}\r\n\r\nABC110, xyz110 -> ${R1}\\\nuna nota sin ruta\nABC081 = ${R3}`), [{ codigos: ['ABC079TI'], ruta: R2 }, { codigos: ['ABC110', 'XYZ110'], ruta: R1 }, { codigos: ['ABC081'], ruta: R3 }]);
+  a.deepEqual(p.leerLista('nada'), []);
+});
+t('carpeta de un proyecto: exacta, con duda o ninguna', () => {
+  a.deepEqual(p.buscarRuta('XYZ110', LISTA), { codigo: 'XYZ110', ruta: R1 });
+  a.deepEqual(p.buscarRuta('ABC079', LISTA), { codigo: 'ABC079TI', ruta: R2, duda: true });
+  a.equal(p.buscarRuta('ABC11', LISTA), null); a.equal(p.buscarRuta('ABC1100', LISTA), null); a.equal(p.buscarRuta('NO-PROJECT', LISTA), null);
+});
+/* Arma un acceso directo de Windows como los del servidor: lista de identificadores, recurso de red y resto de la ruta */
+const acceso = (red, resto, { local = false, unicode = false } = {}) => {
+  const z = (x, u) => Buffer.from(x + '\0', u ? 'utf16le' : 'latin1'), n = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32LE(x, i * 4)); return b; };
+  const cab = Buffer.alloc(76); cab.writeUInt32LE(76, 0); cab.writeUInt32LE(3, 20);
+  const ids = Buffer.from([5, 0, 3, 0, 9, 0, 0]), h = unicode ? 36 : 28, base = z(red), fin = z(unicode ? '?' : resto), finU = unicode ? z(resto, true) : Buffer.alloc(0);
+  const cuerpo = local ? base : Buffer.concat([n(20 + base.length, 2, 20, 0, 0x20000), base]);
+  const datos = [h + cuerpo.length + fin.length + finU.length, h, local ? 1 : 2, 0, local ? h : 0, local ? 0 : h, h + cuerpo.length].concat(unicode ? [0, h + cuerpo.length + fin.length] : []);
+  return new Uint8Array(Buffer.concat([cab, ids, n(...datos), cuerpo, fin, finU]));
+};
+t('acceso directo: lee la carpeta de red a la que apunta', () => {
+  a.equal(p.leerAcceso(acceso('\\\\SRV\\PROJECTS', '02\\02.0001.000\\Año 6S')), '\\\\SRV\\PROJECTS\\02\\02.0001.000\\Año 6S');
+  a.equal(p.leerAcceso(acceso('\\\\SRV\\PROJECTS', '02\\Ωmega', { unicode: true })), '\\\\SRV\\PROJECTS\\02\\Ωmega');
+  a.equal(p.leerAcceso(acceso('C:\\local', '', { local: true })), '');
+  a.equal(p.leerAcceso(new Uint8Array([1, 2, 3])), ''); a.equal(p.leerAcceso(acceso('\\\\SRV\\P', 'x').slice(0, 90)), '');
+});
+t('accesos directos: solo los de Submittals, y no elige entre dos carpetas distintas del mismo proyecto', () => {
+  const r = p.listaDeAccesos([['ABC110 - 002.0001.000 - SUBM.lnk', R1], ['abc081 - SUB.lnk', R3], ['ABC110 - 002.0001.000 - RFI.lnk', R2], ['ABC079TI - SUBMITTALS.lnk', ''], ['ABC200 - SUB.lnk', R1], ['ABC200 - SUBM.lnk', R2], ['ABC081 - copia SUBM.lnk', R3.toUpperCase()], ['SUBASTAS.lnk', R1]]);
+  a.deepEqual(r, { lista: [{ codigos: ['ABC110'], ruta: R1 }, { codigos: ['ABC081'], ruta: R3 }], fuera: ['ABC079TI', 'ABC200'] });
+});
+t('reconoce las carpetas hechas a mano: «#054000-1 Revision 2» es 054000-1.2', () => {
+  const l = ['#054000-1 Revision 2 Marcos', '054000-1 Rev. 2', '#054000-1 REV 02 x', '#054000-1 Revision 0 Marcos', '#054000-1 Revision 20', '#054000-11 Revision 2', '#054000-1 Marcos 2'];
+  a.deepEqual(p.deSubmittal(l, '054000-1.2'), l.slice(0, 3));
+  a.deepEqual(p.deSubmittal(['#1 Revision 4 Generador', '#1 Revision 3 Generador', '#11 Revision 4'], '1.4'), ['#1 Revision 4 Generador']);
+  a.deepEqual(p.deSubmittal(['#284611.25-7 Revision 0 Aire'], '284611.25-7.0'), ['#284611.25-7 Revision 0 Aire']);
+});
+t('mismo número con otro prefijo: lo propone, pero con duda', () => {
+  a.deepEqual(p.buscarRuta('QRS081', LISTA), { codigo: 'ABC081', ruta: R3, duda: true });
+  a.deepEqual(p.buscarRuta('QRS110', LISTA), { codigo: 'ABC110', ruta: R1, duda: true });
+  a.equal(p.buscarRuta('QRS081', LISTA.concat({ codigos: ['XYZ081'], ruta: R2 })), null);
+});
+t('una equivalencia aceptada se recuerda, también al volver a leer los accesos', () => {
+  const l = p.recordar(LISTA, 'QRS081', R3);
+  a.deepEqual(p.buscarRuta('QRS081', l), { codigo: 'QRS081', ruta: R3 }); a.equal(LISTA[2].codigos.length, 1);
+  const nueva = p.conservar([{ codigos: ['ABC081'], ruta: R3 }, { codigos: ['XYZ110'], ruta: R2 }], l);
+  a.deepEqual(nueva, [{ codigos: ['ABC081', 'QRS081'], ruta: R3 }, { codigos: ['XYZ110', 'ABC079TI'], ruta: R2 }]);
+});
+t('desde la carpeta elegida llega a la del proyecto, y no adivina si el nombre se repite', () => {
+  a.deepEqual(p.pasosDesde('projects', R1, LISTA), ['02', '02.0001.000', 'Documentation', '6S - Submittals']);
+  a.deepEqual(p.pasosDesde('02.0001.000', R1, LISTA), ['Documentation', '6S - Submittals']);
+  a.deepEqual(p.pasosDesde('ABC081', R3, LISTA), []);
+  a.equal(p.pasosDesde('02.0001.000', R2, LISTA), null);
+  a.equal(p.pasosDesde('6S - Submittals', R1, LISTA), null); a.equal(p.pasosDesde('Documentation', R1, LISTA), null); a.equal(p.pasosDesde('', R1, LISTA), null);
+});
+t('abre la carpeta sin crear nada y dice cuál falta', async () => {
+  const arbol = { '02': { a: { sub: {} }, b: {} } };
+  a.equal((await p.abrirPasos(dir(arbol), ['02', 'a', 'sub'])).dir.name, 'sub');
+  const f = await p.abrirPasos(dir(arbol), ['02', 'b', 'sub']); a.equal(f.falta, 'sub'); a.equal(f.padre.name, 'b'); a.equal(f.ultimo, true);
+  a.equal((await p.abrirPasos(dir(arbol), ['02', 'c', 'sub'])).ultimo, false);
+  a.deepEqual(arbol, { '02': { a: { sub: {} }, b: {} } });
+  await a.rejects(p.abrirPasos({ getDirectoryHandle: async () => { throw falla('NotAllowedError'); } }, ['x']), /NotAllowed/);
+});
+t('reconoce lo que ya hay de un Submittal, aunque tenga otro título, sin confundir números', () => {
+  const l = ['#054000-1.2 Marcos.pdf', '054000-1.2', '#054000-1.2 - viejo', '#054000-1.20 Otro.pdf', '#054000-1.2.1 x', '#054000-11.2', 'notas.txt', '#1054000-1.2'];
+  a.deepEqual(p.deSubmittal(l, '054000-1.2'), ['#054000-1.2 Marcos.pdf', '054000-1.2', '#054000-1.2 - viejo']);
+});
+t('nombre libre: no parte los números con punto', () => {
+  a.equal(p.nombreLibre(['otro'], '#1.2 Marcos', '.pdf'), '#1.2 Marcos');
+  a.equal(p.nombreLibre(['#1.2 marcos.PDF', '#1.2 Marcos (2).pdf'], '#1.2 Marcos', '.pdf'), '#1.2 Marcos (3)');
+  a.equal(p.nombreLibre(['#1.2 Marcos'], '#1.2 Marcos', ''), '#1.2 Marcos (2)');
+});
+t('las rutas largas caben en el límite de Windows', () => {
+  const m = p.limites('x'.repeat(135)); a.ok(135 + 1 + m.carpeta + 1 + m.archivo + '.crswap'.length <= 259); a.ok(m.carpeta >= 40 && m.archivo >= 40);
+  a.deepEqual(p.limites(''), { carpeta: 80, archivo: 120 });
+});
+t('raíz común de la lista', () => { a.equal(p.raizComun([{ ruta: R1 }, { ruta: '\\\\otro\\Obras\\x' }]), ''); a.equal(p.raizComun([{ ruta: R1 }, { ruta: '\\\\srv\\Obras\\x' }]), ''); a.equal(p.raizComun(LISTA), '\\\\srv\\Projects\\02'); a.equal(p.raizComun([{ ruta: R1 }, { ruta: '\\\\SRV\\projects\\03\\x' }]), '\\\\srv\\Projects'); });
