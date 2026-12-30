@@ -298,10 +298,13 @@
   function resumenExcel(items, listos) {
     var g = { sinfila: [], pegar: [], otro: [], bajar: [], hecho: [] }, celdas = [];
     items.forEach(function (i) { g[estadoExcel(i, listos[i.id])].push(i); });
-    /* Excel acepta hasta 255 caracteres en el Cuadro de nombres. */
+    /* El Cuadro de nombres acepta 255 caracteres, pero Excel los cuenta en su formato largo (L80 es R80C12).
+       Si se pasa, corta la lista: «R80» queda como toda la fila 80 y el pegado escribiría encima de ella. */
+    var largo = 0;
     g.pegar.sort(function (a, b) { return a.log.fila - b.log.fila; }).forEach(function (i) {
       var u = celdas.length - 1;
-      if (u >= 0 && (celdas[u] + ',' + i.log.celda).length <= 250) celdas[u] += ',' + i.log.celda; else celdas.push(i.log.celda);
+      var n = i.log.celda.replace(/^[A-Z]+/, function (c) { return 'R' + c.split('').reduce(function (s, l) { return s * 26 + l.charCodeAt(0) - 64; }, 0) + 'C'; }).length + 1;
+      if (u >= 0 && largo + n <= 250) { celdas[u] += ',' + i.log.celda; largo += n; } else { celdas.push(i.log.celda); largo = n; }
     });
     return { grupos: g, celdas: celdas };
   }
@@ -982,7 +985,7 @@
   function pasosPegar(celdas) {
     var ol = document.createElement('ol'), a = document.createElement('li'), b = document.createElement('li');
     function boton(li, t, texto, aviso) { var x = document.createElement('button'); x.textContent = t; x.onclick = function () { copiar(texto, aviso); }; li.append(x); }
-    a.append('Copy the cells, paste them into the Name Box in Excel, to the left of the formula bar, and press Enter.');
+    a.append('Copy the cells. In the Excel desktop app, paste them into the Name Box, left of the formula bar, and press Enter.');
     celdas.forEach(function (g, k) { boton(a, celdas.length > 1 ? 'Copy cells, group ' + (k + 1) : 'Copy cells', g, 'Cells copied: ' + g); });
     b.append('Copy the text, press F2 in Excel, paste it and finish with Ctrl + Enter. It fills every cell.');
     boton(b, 'Copy text', ANOTAR, 'Text copied: ' + ANOTAR);

@@ -109,6 +109,11 @@ t('estado en el Excel: cada Submittal cae en un grupo y solo se proponen celdas 
   a.deepEqual(r.celdas, ['L9,L41']);
   const L = Array.from({ length: 120 }, (_, k) => i(k + 1, 'falta', k + 100)), g = p.resumenExcel(L, Object.fromEntries(L.map((x) => [x.id, 1]))).celdas;
   a.ok(g.length > 1 && g.every((x) => x.length <= 250)); a.equal(g.join(',').split(',').length, 120);
+  /* Excel mide la lista en su formato largo (L80 es R80C12). Si se pasa, la corta y «R80» queda como toda la fila 80. */
+  const largo = (x) => x.split(',').map((q) => { const m = /^([A-Z]+)(\d+)$/.exec(q); return 'R' + m[2] + 'C' + [...m[1]].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0); }).join(',').length;
+  a.deepEqual(g.map(largo).filter((n) => n > 250), []);
+  const col = (c, desde) => { const M = Array.from({ length: 90 }, (_, k) => { const x = i(k + 1, 'falta', k + desde); x.log.celda = c + (k + desde); return x; }); return p.resumenExcel(M, Object.fromEntries(M.map((x) => [x.id, 1]))).celdas; };
+  a.deepEqual([...col('L', 8), ...col('AB', 1500), ...col('A', 8)].map(largo).filter((n) => n > 250), []);
 });
 
 /* ---------- PDF único ---------- */
