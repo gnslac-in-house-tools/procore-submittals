@@ -332,6 +332,21 @@ t('nombre libre: no parte los números con punto', () => {
   a.equal(p.nombreLibre(['#1.2 marcos.PDF', '#1.2 Marcos (2).pdf'], '#1.2 Marcos', '.pdf'), '#1.2 Marcos (3)');
   a.equal(p.nombreLibre(['#1.2 Marcos'], '#1.2 Marcos', ''), '#1.2 Marcos (2)');
 });
+t('el PDF lleva el sufijo del equipo al final y nunca se corta', () => {
+  a.equal(p.sufijoSeguro('_GEN'), '_GEN'); a.equal(p.sufijoSeguro(''), ''); a.equal(p.sufijoSeguro('   '), ''); a.equal(p.sufijoSeguro(null), '');
+  a.equal(p.sufijoSeguro(' - rev/1:.pdf '), ' - rev-1-'); a.equal(p.sufijoSeguro('_GEN. '), '_GEN'); a.equal(p.sufijoSeguro('x'.repeat(60)).length, 20);
+  a.equal(p.nombrePDF([], '#146-2 Revision 0 Elevator', '_GEN', 120), '#146-2 Revision 0 Elevator_GEN.pdf');
+  a.equal(p.nombrePDF([], '#1 Revision 0 A', '', 120), '#1 Revision 0 A.pdf');
+  const l = p.nombrePDF([], 'x'.repeat(80), '_GEN', 40); a.equal(l.length, 40); a.ok(l.endsWith('x_GEN.pdf'));
+  /* Ocupado: el número va antes, para que el nombre siga terminando en el sufijo */
+  a.equal(p.nombrePDF(['#1 a_gen.pdf'], '#1 A', '_GEN', 120), '#1 A (2)_GEN.pdf');
+  a.equal(p.nombrePDF(['#1 A.pdf'], '#1 A', '_GEN', 120), '#1 A_GEN.pdf');
+  const o = p.nombrePDF([l], 'x'.repeat(80), '_GEN', 40); a.ok(o.length <= 40); a.ok(o.endsWith(' (2)_GEN.pdf'));
+});
+t('la descarga usa el sufijo solo en el PDF unido', () => {
+  a.ok(src.includes('id="sufijo"')); a.ok(src.includes('value="_GEN"'));
+  a.ok(/nombrePDF\([^\n]*op\.sufijo/.test(src)); a.ok(!/nombresSeparados[^\n]*sufijo/.test(src));
+});
 t('las rutas largas caben en el límite de Windows', () => {
   const m = p.limites('x'.repeat(135)); a.ok(135 + 1 + m.carpeta + 1 + m.archivo + '.crswap'.length <= 259); a.ok(m.carpeta >= 40 && m.archivo >= 40);
   a.deepEqual(p.limites(''), { carpeta: 80, archivo: 120 });

@@ -26,10 +26,11 @@ Both work the same way and update themselves. Chrome can import the file too, bu
 - Lists the submittals in "My Open Items", with a project filter and search by project, number or title.
 - "Waiting on" switches from your pending submittals to those of one or more people in your company, or the whole company. It only covers the projects the signed-in account can see.
 - If the submittal open on the page is not in your list, it adds it, shows who has the turn and lets you download it.
-- Saves one PDF per submittal, named like `#102213-1 Revision 0 Wire Mesh Mock UP.pdf` (102213-1.0 in Procore). It contains, in this order:
+- Saves one PDF per submittal, named like `#102213-1 Revision 0 Wire Mesh Mock UP_GEN.pdf` (102213-1.0 in Procore). It contains, in this order:
   1. Procore's official Cover Sheet.
   2. The attached PDFs, in Procore's order.
   3. The images, one per page, at the most common page size of the attached PDFs, with the file name in small text.
+- The same menu has "Name suffix": what goes at the end of the PDF name, `_GEN` by default. Change it or leave it empty for that session; it goes back to `_GEN` when Procore reloads. Folders and separate files do not get it.
 - The arrow next to "Download" has two options, both on by default: "Combine into one PDF" and, only when that is on, "Add images to the PDF". Without images, they are saved next to the PDF. Without combining, the Cover Sheet and every attachment are saved as separate files.
 - Adds a bookmark per file that says whose it is: the original or a reviewer's copy, with company and name.
 - Saves files that cannot be merged (DWG, Excel, Word, ZIP, password-protected PDFs) next to the PDF. PDFs with embedded files are merged and also saved separately.

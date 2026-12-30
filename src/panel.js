@@ -180,6 +180,16 @@
     for (var i = 2; hay.indexOf((n + ext).toLowerCase()) >= 0; i++) n = base + ' (' + i + ')';
     return n;
   }
+  /* Lo que el equipo agrega al final del nombre, por ejemplo «_GEN» */
+  function sufijoSeguro(t) { return String(t || '').replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trimEnd().replace(/\.pdf$/i, '').slice(0, 20).replace(/[. ]+$/, ''); }
+  /* Si no cabe, se corta el título y no el sufijo. Si está ocupado, el número va antes del sufijo. */
+  function nombrePDF(nombres, base, sufijo, max) {
+    var hay = nombres.map(function (n) { return n.toLowerCase(); });
+    for (var i = 1; ; i++) {
+      var fin = (i > 1 ? ' (' + i + ')' : '') + sufijo + '.pdf', n = nombreSeguro(base, max - fin.length) + fin;
+      if (hay.indexOf(n.toLowerCase()) < 0) return n;
+    }
+  }
   /* Windows no abre rutas de más de 259 letras, y Edge agrega «.crswap» mientras escribe. */
   function limites(ruta) {
     if (!ruta) return { carpeta: 80, archivo: 120 };
@@ -439,7 +449,7 @@
     return { bytes: await out.save({ objectsPerTick: 200 }), sueltos: sueltos, unidos: partes.length - 1 };
   }
 
-  var puras = { leerAcceso: leerAcceso, listaDeAccesos: listaDeAccesos, recordar: recordar, conservar: conservar, leerLista: leerLista, buscarRuta: buscarRuta, pasosDesde: pasosDesde, abrirPasos: abrirPasos, raizComun: raizComun, deSubmittal: deSubmittal, nombreLibre: nombreLibre, limites: limites, codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, empresaDeRuta: empresaDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, pendienteDe: pendienteDe, juntar: juntar, nombreSeleccion: nombreSeleccion, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, leerLog: leerLog, cruzar: cruzar, resumenExcel: resumenExcel, nombreSubmittal: nombreSubmittal, tipoArchivo: tipoArchivo, giroEXIF: giroEXIF, firmaAdjuntos: firmaAdjuntos, deQuien: deQuien, leerFirma: leerFirma, unirPDF: unirPDF };
+  var puras = { leerAcceso: leerAcceso, listaDeAccesos: listaDeAccesos, recordar: recordar, conservar: conservar, leerLista: leerLista, buscarRuta: buscarRuta, pasosDesde: pasosDesde, abrirPasos: abrirPasos, raizComun: raizComun, deSubmittal: deSubmittal, nombreLibre: nombreLibre, sufijoSeguro: sufijoSeguro, nombrePDF: nombrePDF, limites: limites, codigoProyecto: codigoProyecto, partirDetalle: partirDetalle, idsDeRuta: idsDeRuta, empresaDeRuta: empresaDeRuta, coincide: coincide, submittalAbierto: submittalAbierto, textoTurno: textoTurno, pendienteDe: pendienteDe, juntar: juntar, nombreSeleccion: nombreSeleccion, nombreSeguro: nombreSeguro, nombresUnicos: nombresUnicos, aCSV: aCSV, contarFechas: contarFechas, leerLog: leerLog, cruzar: cruzar, resumenExcel: resumenExcel, nombreSubmittal: nombreSubmittal, tipoArchivo: tipoArchivo, giroEXIF: giroEXIF, firmaAdjuntos: firmaAdjuntos, deQuien: deQuien, leerFirma: leerFirma, unirPDF: unirPDF };
   if (typeof module !== 'undefined' && module.exports) { module.exports = puras; return; }
 
   /* ---------- Procore ---------- */
@@ -660,7 +670,7 @@
     if (p.propia) parciales[item.id] = suya;
     for (var n = 0; n < extra.length; n++) { await guardar(item, aparte, extra[n], new Blob([u.sueltos[n].bytes])); res.nuevos++; }
     /* El PDF va al final: si existe, lo demás ya está guardado. */
-    await guardar(item, p.propia ? aparte : p.dir, p.propia ? nombreSeguro(p.nombre + '.pdf', p.lim.archivo) : nombreLibre(hay, p.nombre, '.pdf') + '.pdf', new Blob([u.bytes, '\n%gp-submittals:' + p.firma + '\n'], { type: 'application/pdf' }));
+    await guardar(item, p.propia ? aparte : p.dir, nombrePDF(p.propia ? [] : hay, p.nombre, op.sufijo, p.lim.archivo), new Blob([u.bytes, '\n%gp-submittals:' + p.firma + '\n'], { type: 'application/pdf' }));
     delete parciales[item.id];
     res.nuevos++;
     res.sueltos = extra.length;
@@ -729,7 +739,7 @@
     .gente{max-height:min(320px,45vh);overflow:auto}.gente label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;cursor:pointer}.gente label:hover{background:var(--pasar)}.gente label.corte{border-bottom:1px solid var(--linea);border-radius:12px 12px 0 0;margin-bottom:4px}.gente p{margin:0;padding:8px 10px;color:var(--tinta2)}.gente input{margin:0;flex:none}
     .pie{display:flex;justify-content:space-between;gap:8px}
     .partido{position:relative;display:flex;gap:2px}.partido #bajar{border-radius:22px 6px 6px 22px;padding-right:18px}#opc{width:42px;padding:0 4px 0 0;border-radius:6px 22px 22px 6px;display:grid;place-items:center}#opc::before{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}#bajar:disabled+#opc:not(:hover,[aria-expanded=true]){opacity:.6}#opc[aria-expanded=true]::before{margin-top:4px;transform:rotate(225deg)}
-    #opciones{top:auto;bottom:48px;left:auto;right:0;width:290px;gap:2px}#opciones label{display:flex;gap:10px;padding:9px 10px;border-radius:12px;cursor:pointer}#opciones label:hover{background:var(--pasar)}#opciones input{flex:none;margin-top:2px}#opciones small{display:block;font-size:12px;color:var(--tinta2)}#opciones .sub{margin-left:27px}#opciones .sub:has(:disabled){opacity:.42;cursor:default;background:none}
+    #opciones{top:auto;bottom:48px;left:auto;right:0;width:290px;gap:2px}#opciones label{display:flex;gap:10px;padding:9px 10px;border-radius:12px;cursor:pointer}#opciones label:hover{background:var(--pasar)}#opciones input{flex:none;margin-top:2px}#opciones small{display:block;font-size:12px;color:var(--tinta2)}#opciones .sub{margin-left:27px}#opciones .fin{align-items:center;justify-content:space-between;cursor:text}#opciones .fin span{min-width:0;flex:1}#opciones .fin small{overflow-wrap:anywhere}#opciones #sufijo{width:92px;margin:0;padding:7px 10px;border:1px solid var(--linea);border-radius:10px;background:none;color:inherit;font:inherit}#opciones .sub:has(:disabled){opacity:.42;cursor:default;background:none}
     .hueso{display:block;height:12px;border-radius:6px;background:linear-gradient(100deg,var(--hueso) 35%,var(--brillo) 50%,var(--hueso) 65%) 100% 0/300% 100%;animation:brillo 1.5s linear infinite}.cifra .hueso{width:72px;height:50px;margin:3px 0 4px;border-radius:14px}.datos .hueso{width:170px;margin:4px 0}tr.carga:hover{background:none}tr.carga td{padding-top:17px;padding-bottom:17px}
     @keyframes brillo{to{background-position:0 0}}@keyframes pulso{50%{opacity:.35}}
     @media(max-width:620px){.dos{grid-template-columns:1fr}.filtros{flex-wrap:wrap}.destino{justify-items:start;text-align:left}footer{flex-wrap:wrap}.izq{flex-basis:100%}}
@@ -745,7 +755,7 @@
     <div class="l revision" id="revision" hidden><h2>Check this before downloading</h2><p id="revinfo"></p><div id="casos"></div></div>
     <div class="l" id="tabla"><table><thead><tr><th><input type="checkbox" id="todos" aria-label="Select all"></th><th>Project</th><th>Number</th><th>Title</th><th>Due</th><th id="thx" hidden>Excel</th><th>Download</th></tr></thead><tbody id="filas"></tbody></table><div class="vacio" id="vacio" hidden>No submittals match your search.</div></div>
     <div class="l pegar" id="pegar" hidden><h2>Status in Excel</h2><p id="pegarinfo"></p><div id="grupos"></div></div>
-    <footer><div class="izq"><span class="s" id="estado" role="status">Loading the list...</span><details><summary>What this tool reads</summary><p>On your computer, only the folders you choose and where your project shortcuts point. It never replaces a file. Your choices stay in this browser. It does not read your email or other folders. If you connect the tracking Excel file, it only reads it and never changes it.</p><p>To filter by person, it reads the names of the people in your company and their pending submittals in the projects you can see.</p><p>In Procore, it reads your open submittals and asks for the Cover Sheet as a PDF. It never responds to or edits a submittal. Everything goes from Procore to your folder. Only this tool's code comes from GitHub.</p></details></div><button id="copiatabla" hidden>Copy table</button><button id="lista" hidden>Excel status</button><button id="reporte" hidden>Save report</button><button id="parar" hidden>Stop</button><button id="volver" hidden>Back</button><button class="m" id="continuar" hidden></button><div class="partido" id="partido"><button class="m" id="bajar" disabled>Download</button><button class="m" id="opc" aria-label="Download options" aria-haspopup="dialog" aria-expanded="false"></button><div class="menu" id="opciones" role="dialog" aria-label="Download options" hidden><label><input type="checkbox" id="unir" checked><span>Combine into one PDF<small>One PDF per submittal, Cover Sheet first</small></span></label><label class="sub"><input type="checkbox" id="imagenes" checked><span>Add images to the PDF<small>At the end, one per page</small></span></label></div></div></footer>
+    <footer><div class="izq"><span class="s" id="estado" role="status">Loading the list...</span><details><summary>What this tool reads</summary><p>On your computer, only the folders you choose and where your project shortcuts point. It never replaces a file. Your choices stay in this browser. It does not read your email or other folders. If you connect the tracking Excel file, it only reads it and never changes it.</p><p>To filter by person, it reads the names of the people in your company and their pending submittals in the projects you can see.</p><p>In Procore, it reads your open submittals and asks for the Cover Sheet as a PDF. It never responds to or edits a submittal. Everything goes from Procore to your folder. Only this tool's code comes from GitHub.</p></details></div><button id="copiatabla" hidden>Copy table</button><button id="lista" hidden>Excel status</button><button id="reporte" hidden>Save report</button><button id="parar" hidden>Stop</button><button id="volver" hidden>Back</button><button class="m" id="continuar" hidden></button><div class="partido" id="partido"><button class="m" id="bajar" disabled>Download</button><button class="m" id="opc" aria-label="Download options" aria-haspopup="dialog" aria-expanded="false"></button><div class="menu" id="opciones" role="dialog" aria-label="Download options" hidden><label><input type="checkbox" id="unir" checked><span>Combine into one PDF<small>One PDF per submittal, Cover Sheet first</small></span></label><label class="sub"><input type="checkbox" id="imagenes" checked><span>Add images to the PDF<small>At the end, one per page</small></span></label><label class="sub fin"><span>Name suffix<small id="ejemplo"></small></span><input type="text" id="sufijo" value="_GEN" maxlength="20" spellcheck="false" autocomplete="off"></label></div></div></footer>
   </div>`;
   function $(id) { return sh.getElementById(id); }
   var items = [], sel = {}, avance = {}, reporte = [], conLog = null, listos = {}, corriendo = false, parar = false, revisando = false;
@@ -1104,7 +1114,7 @@
     if (puede && destino.modo === 'proyectos') for (var k = 0, vistas = {}; k < cola.length; k++) { var id = cola[k].proyecto; if (propias[id] && !vistas[id]) { vistas[id] = 1; await permitida(propias[id]); } }
     corriendo = false;
     if (!puede) { pintarDestino('The browser needs your permission to save in "' + base.name + '". Click Download again and choose Allow.'); return; }
-    var op = { unir: $('unir').checked, imagenes: $('imagenes').checked }, planes = [], sig = 0, hechos = 0, veces = {};
+    var op = { unir: $('unir').checked, imagenes: $('imagenes').checked, sufijo: sufijoSeguro($('sufijo').value) }, planes = [], sig = 0, hechos = 0, veces = {};
     opciones(false); corriendo = true; parar = false; pintar();
     $('estado').className = 's';
     if (destino.modo === 'una') cola.forEach(function (i) { var n = nombreSubmittal(i).toLowerCase(); veces[n] = (veces[n] || 0) + 1; });
@@ -1231,7 +1241,9 @@
   $('menu').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); menu(false); $('quien').focus(); } };
   $('opc').onclick = function () { opciones($('opciones').hidden); };
   /* Sin un solo PDF no hay dónde poner las imágenes */
-  $('unir').onchange = function () { $('imagenes').disabled = !$('unir').checked; $('imagenes').checked = $('unir').checked; };
+  $('unir').onchange = function () { $('sufijo').disabled = $('imagenes').disabled = !$('unir').checked; $('imagenes').checked = $('unir').checked; };
+  $('sufijo').oninput = function () { $('ejemplo').textContent = 'Title' + sufijoSeguro($('sufijo').value) + '.pdf'; };
+  $('sufijo').oninput();
   $('opciones').onkeydown = function (e) { if (e.key === 'Escape') { e.stopPropagation(); opciones(false); $('opc').focus(); } };
   sh.addEventListener('click', function (e) {
     function dentro(c) { return e.composedPath().some(function (n) { return n.className === c; }); }
